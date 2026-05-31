@@ -1,0 +1,175 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Primitive definitions & Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    // Include bootstrapped email from runtime as admin
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == "dibotelod@gmail.com" ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // 2. Validation Blueprints (Anti-Update-Gaps)
+
+    // USER VALIDATION
+    function isValidUser(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.role is string && (data.role == "individual_shipper" || data.role == "corporate_shipper" || data.role == "owner_driver" || data.role == "fleet_manager" || data.role == "admin") &&
+             data.kycStatus is string && (data.kycStatus == "pending" || data.kycStatus == "verified" || data.kycStatus == "rejected") &&
+             data.createdAt is string &&
+             data.keys().hasAll(['userId', 'fullName', 'email', 'role', 'kycStatus', 'createdAt']) &&
+             data.keys().size() <= 10;
+    }
+
+    // LOAD VALIDATION
+    function isValidLoad(data) {
+      return data.loadId is string && data.loadId.size() <= 128 &&
+             data.shipperId is string && data.shipperId.size() <= 128 &&
+             data.cargoType is string && data.cargoType.size() <= 100 &&
+             data.weightTons is number && data.weightTons > 0 && data.weightTons <= 100 &&
+             data.vehicleType is string && data.vehicleType.size() <= 50 &&
+             data.bodyType is string && (data.bodyType == "Closed Van" || data.bodyType == "Open Flatbed" || data.bodyType == "Refrigerated" || data.bodyType == "Box Body" || data.bodyType == "Curtain-sider" || data.bodyType == "Side Tipper" || data.bodyType == "Flatbed Interlink" || data.bodyType == "Tote Liner" || data.bodyType == "Bulker") &&
+             data.pickupLocation is string && data.pickupLocation.size() <= 100 &&
+             data.deliveryLocation is string && data.deliveryLocation.size() <= 100 &&
+             data.openingPrice is number && data.openingPrice > 0 &&
+             data.status is string && (data.status == "pending" || data.status == "bidding" || data.status == "assigned" || data.status == "escrow_locked" || data.status == "collected" || data.status == "delivered" || data.status == "confirmed" || data.status == "disputed") &&
+             data.createdAt is string &&
+             data.keys().hasAll(['loadId', 'shipperId', 'cargoType', 'weightTons', 'vehicleType', 'pickupLocation', 'deliveryLocation', 'openingPrice', 'status', 'createdAt']);
+    }
+
+    // BID VALIDATION
+    function isValidBid(data) {
+      return data.bidId is string && data.bidId.size() <= 128 &&
+             data.loadId is string && data.loadId.size() <= 128 &&
+             data.carrierId is string && data.carrierId.size() <= 128 &&
+             data.carrierName is string && data.carrierName.size() <= 100 &&
+             data.carrierTrustScore is number && data.carrierTrustScore >= 0 && data.carrierTrustScore <= 100 &&
+             data.bidAmount is number && data.bidAmount > 0 &&
+             data.status is string && (data.status == "pending" || data.status == "accepted" || data.status == "rejected" || data.status == "countered") &&
+             data.createdAt is string &&
+             data.keys().hasAll(['bidId', 'loadId', 'carrierId', 'carrierName', 'carrierTrustScore', 'bidAmount', 'status', 'createdAt']) &&
+             data.keys().size() <= 8;
+    }
+
+    // DISPUTE VALIDATION
+    function isValidDispute(data) {
+      return data.disputeId is string && data.disputeId.size() <= 128 &&
+             data.loadId is string && data.loadId.size() <= 128 &&
+             data.createdBy is string && data.createdBy.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 10 && data.reason.size() <= 500 &&
+             data.status is string && (data.status == "active" || data.status == "arbitrating" || data.status == "resolved") &&
+             data.createdAt is string &&
+             data.keys().hasAll(['disputeId', 'loadId', 'createdBy', 'reason', 'status', 'createdAt']) &&
+             data.keys().size() <= 7;
+    }
+
+
+    // 4. Match Blocks
+
+    // USERS COLLECTION MATCH
+    match /users/{userId} {
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming()) && incoming().kycStatus == "pending" && incoming().role != "admin";
+      allow read: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow update: if isSignedIn() && (
+        (isOwner(userId) && isValidUser(incoming()) && incoming().role == existing().role && incoming().kycStatus == existing().kycStatus && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'kycDocuments'])) ||
+        isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // LOADS COLLECTION MATCH
+    match /loads/{loadId} {
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(loadId) && isValidLoad(incoming()) && incoming().shipperId == request.auth.uid && incoming().status == "pending";
+      
+      // Enforce list queries checking resource owner or verified carrier can list available loads
+      allow list: if isSignedIn() && (resource.data.shipperId == request.auth.uid || resource.data.status == "pending" || resource.data.status == "bidding" || resource.data.carrierId == request.auth.uid);
+      allow get: if isSignedIn();
+
+      // Updates can be requested by owner shipper, assigned carrier, or admin
+      allow update: if isSignedIn() && isValidLoad(incoming()) && (
+        // Overrides for system admin
+        isAdmin() ||
+        // Shipper Action A: Lock cargo, update parameters, assign bidding carrier, or mark locked
+        (
+          incoming().shipperId == existing().shipperId && 
+          incoming().shipperId == request.auth.uid &&
+          existing().status != "confirmed" && 
+          existing().status != "disputed" &&
+          (
+            // Assign carrier or alter status
+            incoming().diff(existing()).affectedKeys().hasAny(['status', 'carrierId', 'agreedPrice', 'paymentMethod', 'escrowReference', 'updatedAt'])
+          )
+        ) ||
+        // Carrier Action B: Update delivery status (collected, delivered, GPS)
+        (
+          incoming().carrierId == existing().carrierId &&
+          existing().carrierId == request.auth.uid &&
+          existing().status != "confirmed" && 
+          existing().status != "disputed" &&
+          incoming().status != "confirmed" && // Carrier CANNOT unilaterally mark confirmed, must go to 'delivered' for shipper verification
+          (
+            incoming().diff(existing()).affectedKeys().hasAny(['status', 'trackingGps', 'podPhotoUrl', 'podVerifiedAt', 'updatedAt'])
+          )
+        )
+      );
+      
+      allow delete: if isAdmin() || (isSignedIn() && existing().shipperId == request.auth.uid && existing().status == "pending");
+
+      // BIDS SUB-COLLECTION MATCH
+      match /bids/{bidId} {
+        allow create: if isSignedIn() && isEmailVerified() && isValidId(bidId) && isValidBid(incoming()) && incoming().carrierId == request.auth.uid;
+        allow read: if isSignedIn();
+        allow update: if isSignedIn() && isValidBid(incoming()) && (
+          // Admin can update
+          isAdmin() ||
+          // Carrier can update or adjust their pending bid
+          (incoming().carrierId == existing().carrierId && existing().carrierId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['bidAmount', 'etaHours', 'status'])) ||
+          // Shipper can reject or accept status
+          (get(/databases/$(database)/documents/loads/$(loadId)).data.shipperId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status']))
+        );
+        allow delete: if isAdmin() || (isSignedIn() && existing().carrierId == request.auth.uid && existing().status == "pending");
+      }
+    }
+
+    // DISPUTES COLLECTION MATCH
+    match /disputes/{disputeId} {
+      allow create: if isSignedIn() && isValidId(disputeId) && isValidDispute(incoming()) && incoming().createdBy == request.auth.uid && incoming().status == "active";
+      allow read: if isSignedIn() && (existing().createdBy == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+  }
+}

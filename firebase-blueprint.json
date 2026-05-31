@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile containing identity, role, and KYC validation details for Botswana and SADC carriers/shippers.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "The unique user's Auth UID."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the user or contact person."
+        },
+        "companyName": {
+          "type": "string",
+          "description": "Optional name of the registered business (obligatory for corporate and fleets)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Linked electronic mail address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["individual_shipper", "corporate_shipper", "owner_driver", "fleet_manager", "admin"],
+          "description": "Assigned LoadMate portal role."
+        },
+        "kycStatus": {
+          "type": "string",
+          "enum": ["pending", "verified", "rejected"],
+          "description": "Current KYC and DRTS compliance authorization state."
+        },
+        "kycDocuments": {
+          "type": "object",
+          "description": "Mapping of document fields to verification metadata (e.g. license, roadworthy, insurance, ID)."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact number, standard Botswana format or international."
+        },
+        "trustScore": {
+          "type": "number",
+          "description": "Carrier Trust Score (0-100) combining on-time rate, vehicle safety records, and ratings."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Creation timestamp."
+        }
+      },
+      "required": ["userId", "fullName", "email", "role", "kycStatus", "createdAt"]
+    },
+    "Load": {
+      "title": "Load",
+      "description": "A freight load listing posted by a verified shipper, open to bidding or active in transit.",
+      "type": "object",
+      "properties": {
+        "loadId": {
+          "type": "string",
+          "description": "Unique identifiers generated on creation."
+        },
+        "shipperId": {
+          "type": "string",
+          "description": "The UID of the issuing shipper."
+        },
+        "cargoType": {
+          "type": "string",
+          "description": "Type of material being shipped (e.g., Coal, Retail, Mining, Agriculture)."
+        },
+        "weightTons": {
+          "type": "number",
+          "description": "Payload weight in metric tonnes."
+        },
+        "vehicleType": {
+          "type": "string",
+          "description": "Required fleet class (Light Truck, Medium Truck, Heavy Truck, Extra Heavy)."
+        },
+        "bodyType": {
+          "type": "string",
+          "enum": ["Closed Van", "Open Flatbed", "Refrigerated", "Box Body", "Curtain-sider", "Side Tipper", "Flatbed Interlink", "Tote Liner", "Bulker"],
+          "description": "Preferred trailer body option."
+        },
+        "pickupLocation": {
+          "type": "string",
+          "description": "Inception point (e.g., Gaborone, Francistown, Maun)."
+        },
+        "deliveryLocation": {
+          "type": "string",
+          "description": "Target endpoint."
+        },
+        "earliestPickupDate": {
+          "type": "string",
+          "description": "Proposed date of pick up."
+        },
+        "openingPrice": {
+          "type": "number",
+          "description": "Shipper's opening offer price in BWP (Botswana Pula)."
+        },
+        "fmvRangeLower": {
+          "type": "number",
+          "description": "AI-suggested Fair Market Value lower estimate."
+        },
+        "fmvRangeUpper": {
+          "type": "number",
+          "description": "AI-suggested Fair Market Value upper estimate."
+        },
+        "agreedPrice": {
+          "type": "number",
+          "description": "The negotiated contract price locked in escrow."
+        },
+        "carrierId": {
+          "type": "string",
+          "description": "Successfully contracted carrier/driver UID."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "bidding", "assigned", "escrow_locked", "collected", "delivered", "confirmed", "disputed"],
+          "description": "Active state of the freight shipment escrow sequence."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["Orange Money", "MyZaka", "Smega", "Cash Send", "Bank Transfer", "Debit/Credit Card"],
+          "description": "The selected payment method for escrow settlement."
+        },
+        "escrowReference": {
+          "type": "string",
+          "description": "Unique custody tracking reference code."
+        },
+        "trackingGps": {
+          "type": "object",
+          "description": "Holds latitude, longitude, and accuracy of active transit coordinates."
+        },
+        "podPhotoUrl": {
+          "type": "string",
+          "description": "Photo proof of delivery uploaded by the carrier."
+        },
+        "podVerifiedAt": {
+          "type": "string",
+          "description": "Timestamp of AI analysis confirming POD suitability."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Inception timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Most recent state change."
+        }
+      },
+      "required": ["loadId", "shipperId", "cargoType", "weightTons", "vehicleType", "pickupLocation", "deliveryLocation", "openingPrice", "status", "createdAt"]
+    },
+    "Bid": {
+      "title": "Bid",
+      "description": "Carrier's custom negotiation proposal for an active freight load.",
+      "type": "object",
+      "properties": {
+        "bidId": {
+          "type": "string",
+          "description": "Unique ID."
+        },
+        "loadId": {
+          "type": "string",
+          "description": "Associated load listing reference."
+        },
+        "carrierId": {
+          "type": "string",
+          "description": "UID of the bidding driver."
+        },
+        "carrierName": {
+          "type": "string",
+          "description": "Name of driver or fleet."
+        },
+        "carrierTrustScore": {
+          "type": "number",
+          "description": "Live CTS rating of the carrier."
+        },
+        "bidAmount": {
+          "type": "number",
+          "description": "The bid amount in BWP."
+        },
+        "etaHours": {
+          "type": "number",
+          "description": "Estimated response or delivery duration."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "rejected", "countered"],
+          "description": "State of this specific pricing offer."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Inception timestamp."
+        }
+      },
+      "required": ["bidId", "loadId", "carrierId", "carrierName", "carrierTrustScore", "bidAmount", "status", "createdAt"]
+    },
+    "Dispute": {
+      "title": "Dispute",
+      "description": "Arbitration record triggered upon contested delivery or service failure.",
+      "type": "object",
+      "properties": {
+        "disputeId": {
+          "type": "string",
+          "description": "Unique identifier."
+        },
+        "loadId": {
+          "type": "string",
+          "description": "Reference to the contested load."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "User UID who initiated arbitration."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Detailed explanation of the issue."
+        },
+        "evidenceUrl": {
+          "type": "string",
+          "description": "Upload URL containing cargo layout photographs or records."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "arbitrating", "resolved"],
+          "description": "Status of the dispute review."
+        },
+        "resolution": {
+          "type": "string",
+          "description": "Outcome and payout decisions decided by admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Inception timestamp."
+        }
+      },
+      "required": ["disputeId", "loadId", "createdBy", "reason", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Validated user profiles and compliance indexes."
+    },
+    "/loads/{loadId}": {
+      "schema": "Load",
+      "description": "Active and historical freight delivery contracts."
+    },
+    "/loads/{loadId}/bids/{bidId}": {
+      "schema": "Bid",
+      "description": "Individual carrier bids submitted on a specific freight load."
+    },
+    "/disputes/{disputeId}": {
+      "schema": "Dispute",
+      "description": "Escrow hold arbitrations overseen by regulatory admins."
+    }
+  }
+}

@@ -1,0 +1,129 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  /* Fonts all across as requested */
+  --font-sans: "Helvetica Neue", "Helvetica", "Univers", "Arial", sans-serif;
+  --font-serif: "Times New Roman", "Times", "Georgia", serif;
+  --font-display: "Times New Roman", "Times", "Georgia", serif;
+  --font-script: "Georgia", "Times New Roman", serif;
+  --font-classic: "Helvetica Neue", "Helvetica", "Univers", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Luxury Palette Mapping: Black, Dark Gray, Silver, Tiffany Green, and White */
+  
+  /* Pitch Black Bases */
+  --color-black: #000000;
+  --color-slate-950: #050505;
+  --color-zinc-950: #000000;
+
+  /* Luxurious Dark Grays (panels, inputs, inner cards) */
+  --color-slate-900: #121212;
+  --color-zinc-900: #111111;
+  --color-slate-800: #1c1c1c;
+  --color-zinc-800: #1a1a1a;
+  --color-slate-705: #2d2d2d;
+  --color-zinc-700: #2a2a2a;
+
+  /* Cool Silvers (borders, dividers, subtexts) */
+  --color-slate-400: #9ca3af; /* Silver gray */
+  --color-zinc-400: #a1a1aa;  /* Silver gray */
+  --color-silver-light: #e4e4e7;
+  --color-zinc-650: #3f3f46;
+  --color-zinc-500: #71717a;
+
+  /* Pristine Whites (main readings, titles) */
+  --color-white: #ffffff;
+  --color-slate-300: #f4f4f5;
+  --color-zinc-300: #fafafa;
+  --color-slate-350: #f4f4f5;
+
+  /* Tiffany Green Accent Mapping (Replaces Amber/Gold completely) */
+  --color-amber-50: #f0fdfa;
+  --color-amber-100: #ccfbf1;
+  --color-amber-200: #99f6e4;
+  --color-amber-300: #5eead4;
+  --color-amber-400: #2dd4bf; /* Tiffany Green Highlight */
+  --color-amber-500: #0abab5; /* Original Tiffany Green Signature */
+  --color-amber-450: #0abab5;
+  --color-amber-505: #0bd3c1;
+  --color-amber-600: #0d9488;
+  --color-amber-700: #0f766e;
+  --color-amber-800: #115e59;
+  --color-amber-900: #134e4a;
+  --color-amber-950: #042f2e;
+
+  /* Extra fallbacks to guarantee Tiffany Green */
+  --color-yellow-500: #0abab5;
+}
+
+body {
+  background-color: #000000;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 0.975rem;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Sleek Scrollbar in Tiffany Green Theme */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: #000000;
+}
+::-webkit-scrollbar-thumb {
+  background: #111111;
+  border-radius: 9999px;
+  border: 1px solid #1c1c1c;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #0abab5;
+}
+
+/* Luxury Glass Styles with custom Tiffany Green glow */
+.glass {
+  background: rgba(18, 18, 18, 0.85);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(10, 186, 181, 0.12);
+}
+
+.accent-glow {
+  box-shadow: 0 0 30px rgba(10, 186, 181, 0.08);
+}
+
+.terminal-text {
+  color: #0abab5;
+  font-family: var(--font-mono);
+}
+
+.code-block {
+  font-family: var(--font-mono);
+  background: #080808;
+}
+
+/* Structured typography constraints */
+h1, h2, h3, h4, .font-display-title, .title-serif {
+  font-family: var(--font-serif);
+  letter-spacing: -0.02em;
+  font-weight: 500;
+}
+
+p, span, div, label, button, table {
+  font-family: var(--font-sans);
+}
+
+.font-script-highlight {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* Transition improvements for luxury feel */
+.transition-luxury {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}

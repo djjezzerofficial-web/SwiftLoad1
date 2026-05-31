@@ -1,0 +1,70 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions for security validation
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerKey) {
+      return isSignedIn() && request.auth.uid == ownerKey;
+    }
+
+    // 2. Organized Data under /users/{uid}/... 
+    // Each user can only manage entries tied directly to their account/UID.
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    
+    match /users/{uid}/{allPaths=**} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // 3. Root General collections (Loads, Bids, disputes)
+    // Every record includes an ownerUid field (or the role-specific equivalent) checked against request.auth.uid before any action.
+    match /loads/{loadId} {
+      allow create: if isSignedIn() && (
+        request.resource.data.ownerUid == request.auth.uid || 
+        request.resource.data.shipperId == request.auth.uid
+      );
+      
+      allow read, write: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid || 
+        resource.data.shipperId == request.auth.uid || 
+        resource.data.carrierId == request.auth.uid
+      );
+
+      // Bids inside Loads
+      match /bids/{bidId} {
+        allow create: if isSignedIn() && (
+          request.resource.data.ownerUid == request.auth.uid ||
+          request.resource.data.carrierId == request.auth.uid
+        );
+        
+        allow read, write: if isSignedIn() && (
+          resource.data.ownerUid == request.auth.uid ||
+          resource.data.carrierId == request.auth.uid ||
+          get(/databases/$(database)/documents/loads/$(loadId)).data.shipperId == request.auth.uid
+        );
+      }
+    }
+
+    match /disputes/{disputeId} {
+      allow create: if isSignedIn() && (
+        request.resource.data.ownerUid == request.auth.uid ||
+        request.resource.data.createdBy == request.auth.uid
+      );
+      
+      allow read, write: if isSignedIn() && (
+        resource.data.ownerUid == request.auth.uid ||
+        resource.data.createdBy == request.auth.uid
+      );
+    }
+  }
+}
