@@ -11,7 +11,10 @@ import {
   AlertCircle,
   Download,
   ShieldCheck,
-  Eye
+  Eye,
+  RefreshCw,
+  XCircle,
+  Check
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { jsPDF } from 'jspdf';
@@ -22,6 +25,20 @@ export default function DocumentVault() {
   const [activeCamDocId, setActiveCamDocId] = useState<string | null>(null);
   const [cameraFlash, setCameraFlash] = useState(false);
   const [isPhotoCaptured, setIsPhotoCaptured] = useState(false);
+
+  // Advanced AI simulator variables
+  const [imageQuality, setImageQuality] = useState<'high' | 'blurry' | 'cropped'>('high');
+  const [aiAnalyzing, setAiAnalyzing] = useState(false);
+  const [aiAnalysisStep, setAiAnalysisStep] = useState<string>('');
+  const [aiFeedback, setAiFeedback] = useState<{
+    legibility: { status: 'pass' | 'fail' | 'pending'; score: number; desc: string };
+    borders: { status: 'pass' | 'fail' | 'pending'; score: number; desc: string };
+    stamps: { status: 'pass' | 'fail' | 'pending'; score: number; desc: string };
+  }>({
+    legibility: { status: 'pending', score: 0, desc: 'Awaiting image input' },
+    borders: { status: 'pending', score: 0, desc: 'Awaiting image input' },
+    stamps: { status: 'pending', score: 0, desc: 'Awaiting image input' }
+  });
 
   useEffect(() => {
     loadDocs();
@@ -35,10 +52,70 @@ export default function DocumentVault() {
 
   const capturePhoto = () => {
     setCameraFlash(true);
+    setAiAnalyzing(true);
+    setIsPhotoCaptured(true);
+    
     setTimeout(() => {
       setCameraFlash(false);
-      setIsPhotoCaptured(true);
     }, 150);
+
+    // Trigger sequential AI processing simulations
+    setAiAnalysisStep('Geometric Edge Alignment Audit...');
+    setAiFeedback({
+      legibility: { status: 'pending', score: 0, desc: 'Analyzing character sharpness...' },
+      borders: { status: 'pending', score: 0, desc: 'Analyzing paper boundaries...' },
+      stamps: { status: 'pending', score: 0, desc: 'Scanning official regulatory prints...' }
+    });
+
+    setTimeout(() => {
+      // Step 1: Borders
+      if (imageQuality === 'cropped') {
+        setAiFeedback(prev => ({
+          ...prev,
+          borders: { status: 'fail', score: 48, desc: 'Warning: Boundary cropped. Document edges cut off from view.' }
+        }));
+        setAiAnalysisStep('Geometric Audit Failed - Aborting.');
+        setAiAnalyzing(false);
+        return;
+      } else {
+        setAiFeedback(prev => ({
+          ...prev,
+          borders: { status: 'pass', score: 98, desc: 'Confidence 98%: All document corners aligned within frame.' }
+        }));
+      }
+
+      setAiAnalysisStep('Character Sharpness & OCR Scan...');
+      setTimeout(() => {
+        // Step 2: Legibility
+        if (imageQuality === 'blurry') {
+          setAiFeedback(prev => ({
+            ...prev,
+            legibility: { status: 'fail', score: 55, desc: 'Warning: Blurry text. Unfocused camera lens or low lighting.' }
+          }));
+          setAiAnalysisStep('OCR Legibility Audit Failed - Aborting.');
+          setAiAnalyzing(false);
+          return;
+        } else {
+          setAiFeedback(prev => ({
+            ...prev,
+            legibility: { status: 'pass', score: 96, desc: 'Confidence 96%: OCR deciphered clean text tokens.' }
+          }));
+        }
+
+        setAiAnalysisStep('Verifying Official Stamp Seals...');
+        setTimeout(() => {
+          // Step 3: Stamp
+          setAiFeedback(prev => ({
+            ...prev,
+            stamps: { status: 'pass', score: 94, desc: 'Passed: Botswana DRTS Ex-Ante Hologram Seal verified.' }
+          }));
+          setAiAnalysisStep('SADC AI Quality & Security Audits Complete');
+          setAiAnalyzing(false);
+        }, 1100);
+
+      }, 1100);
+
+    }, 1100);
   };
 
   const verifyDoc = async (id: string) => {
@@ -315,7 +392,10 @@ export default function DocumentVault() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setActiveCamDocId(null)}
+              onClick={() => {
+                setActiveCamDocId(null);
+                setIsPhotoCaptured(false);
+              }}
               className="absolute inset-0 bg-black/90 backdrop-blur-md"
             />
             
@@ -327,16 +407,60 @@ export default function DocumentVault() {
             >
               <div className="flex justify-between items-center mb-6">
                 <div>
-                  <h2 className="text-xl font-black text-white">Physical Verification Simulator</h2>
-                  <p className="text-[10px] text-zinc-500 uppercase tracking-[0.2em] font-mono mt-1">SADC GATEWAY PROTOCOL v4.2</p>
+                  <h2 className="text-xl font-black text-white">Proof of Delivery (PoD) Camera Audit</h2>
+                  <p className="text-[10px] text-zinc-500 uppercase tracking-[0.2em] font-mono mt-1 font-bold">SwiftLoad AI-AGENT VALIDATOR</p>
                 </div>
                 <button 
-                  onClick={() => setActiveCamDocId(null)}
+                  onClick={() => {
+                    setActiveCamDocId(null);
+                    setIsPhotoCaptured(false);
+                  }}
                   className="w-10 h-10 rounded-full bg-zinc-900 flex items-center justify-center text-zinc-400 hover:text-white transition cursor-pointer"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              {/* Quality Preset Controls Before Capture */}
+              {!isPhotoCaptured && (
+                <div className="mb-5 bg-zinc-950 p-4 rounded-2xl border border-zinc-900">
+                  <span className="text-[9px] text-zinc-400 font-mono font-bold uppercase tracking-wider block mb-2 text-left">
+                    Simulate Camera Quality Preset
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      onClick={() => setImageQuality('high')}
+                      className={`py-2 px-3 rounded-xl text-[10px] font-bold uppercase tracking-wider transition ${
+                        imageQuality === 'high' 
+                          ? 'bg-[#276EF1] text-white' 
+                          : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300'
+                      }`}
+                    >
+                      Perfect Focus
+                    </button>
+                    <button
+                      onClick={() => setImageQuality('blurry')}
+                      className={`py-2 px-3 rounded-xl text-[10px] font-bold uppercase tracking-wider transition ${
+                        imageQuality === 'blurry' 
+                          ? 'bg-amber-600/20 text-amber-500 border border-amber-600/30' 
+                          : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300'
+                      }`}
+                    >
+                      Blurry / Low Light
+                    </button>
+                    <button
+                      onClick={() => setImageQuality('cropped')}
+                      className={`py-2 px-3 rounded-xl text-[10px] font-bold uppercase tracking-wider transition ${
+                        imageQuality === 'cropped' 
+                          ? 'bg-rose-950/40 text-rose-450 border border-rose-900/30' 
+                          : 'bg-zinc-900 text-zinc-500 hover:text-zinc-300'
+                      }`}
+                    >
+                      Borders Cropped
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Viewport Area */}
               <div className="relative aspect-video bg-zinc-950 rounded-3xl border-2 border-zinc-800 overflow-hidden group">
@@ -358,50 +482,128 @@ export default function DocumentVault() {
                       </div>
                     </div>
 
+                    {/* Simulated live video text or PoD blueprint representation */}
+                    <div className="text-center font-mono opacity-25 select-none pointer-events-none">
+                      <p className="text-[10px]">-- CAMERA TRANSMISSION ACTIVE --</p>
+                      <p className="text-[8px] mt-1">[SADC TRANSIT AGREEMENT CODE-128 DOCUMENT DETECTED]</p>
+                    </div>
+
                     <p className="text-[10px] font-mono text-zinc-500 uppercase tracking-[0.3em] bg-black/60 px-4 py-2 rounded-full border border-zinc-900 border-dashed">
                       Align document edges with grid
                     </p>
                     
                     <button 
                       onClick={capturePhoto}
-                      className="w-16 h-16 rounded-full bg-white p-1 shadow-2xl active:scale-95 transition-transform group shadow-[#276EF1]/20 cursor-pointer"
+                      className="w-16 h-16 rounded-full bg-white p-1 shadow-2xl active:scale-95 transition-transform group shadow-[#276EF1]/20 cursor-pointer text-zinc-900 flex items-center justify-center font-extrabold"
                     >
-                      <div className="w-full h-full rounded-full border-4 border-zinc-200" />
+                      <div className="w-full h-full rounded-full border-4 border-zinc-200 flex items-center justify-center bg-zinc-950 text-white">
+                        <Camera className="w-5 h-5 text-zinc-400" />
+                      </div>
                     </button>
                   </div>
                 ) : (
-                  <div className="h-full flex flex-col items-center justify-center space-y-6 bg-[#070707] animate-in fade-in duration-500 relative">
-                    <div className="absolute inset-0 opacity-10 flex items-center justify-center">
-                      <ShieldCheck className="w-64 h-64 text-[#47B275]" />
-                    </div>
-                    
-                    <div className="text-center">
-                      <div className="w-20 h-20 bg-emerald-500/10 rounded-full flex items-center justify-center mx-auto border border-emerald-500/20 mb-4">
-                        <CheckCircle className="w-10 h-10 text-emerald-400" />
-                      </div>
-                      <h3 className="text-lg font-black text-white">CAPTURED & PARSED</h3>
-                      <p className="text-[10px] font-mono text-zinc-500 uppercase mt-1">OCR VALIDATION: 100% CONFIDENCE</p>
-                    </div>
+                  <div className="h-full flex flex-col items-center justify-center bg-[#070707] relative px-4 text-left">
+                    {/* Animated Scanning Bar during active analysis */}
+                    {aiAnalyzing && (
+                      <div className="absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[#276EF1] to-transparent animate-bounce w-full shadow-lg shadow-blue-500" style={{ top: '35%' }} />
+                    )}
 
-                    <div className="flex gap-4">
-                      <button 
-                        onClick={() => setIsPhotoCaptured(false)}
-                        className="px-6 py-2.5 bg-zinc-900 text-zinc-400 text-xs font-black rounded-xl uppercase tracking-widest border border-zinc-800 hover:text-white transition cursor-pointer"
-                      >
-                        Retake Photo
-                      </button>
-                      <button 
-                        onClick={() => verifyDoc(activeCamDocId!)}
-                        className="px-6 py-2.5 bg-[#47B275] text-white text-xs font-black rounded-xl uppercase tracking-widest shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 transition cursor-pointer"
-                      >
-                        Commit to Vault
-                      </button>
+                    <div className="w-full space-y-4">
+                      <div className="flex justify-between items-center pb-2 border-b border-zinc-900">
+                        <span className="text-[9px] font-mono text-[#276EF1] font-black uppercase tracking-wider">
+                          {aiAnalyzing ? '📡 AI Processing Active' : '📋 AI Verification Results'}
+                        </span>
+                        <span className="text-[9px] font-mono text-zinc-500">
+                          {imageQuality === 'high' ? 'High Res Setup' : imageQuality === 'blurry' ? 'Blurry / Unfocused' : 'Cropped Borders'}
+                        </span>
+                      </div>
+
+                      {aiAnalyzing ? (
+                        <div className="py-6 text-center space-y-3">
+                          <RefreshCw className="w-7 h-7 text-[#276EF1] animate-spin mx-auto" />
+                          <p className="text-xs font-bold text-white uppercase tracking-wider">{aiAnalysisStep}</p>
+                          <p className="text-[9px] text-[#FFC043] font-mono uppercase tracking-[0.2em]">Executing computer union OCR filters...</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2.5 font-mono text-[10px]">
+                          {/* Segment 1: Borders */}
+                          <div className="flex justify-between items-start bg-zinc-950 p-2.5 rounded-xl border border-zinc-900/50">
+                            <div>
+                              <p className="font-bold text-white uppercase">Step 1: Edge & Boundary Match</p>
+                              <p className="text-[9px] text-zinc-550 mt-0.5 leading-normal">{aiFeedback.borders.desc}</p>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded text-[8px] font-black ${
+                              aiFeedback.borders.status === 'pass' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-450'
+                            }`}>
+                              {aiFeedback.borders.status === 'pass' ? 'PASS' : 'FAIL'}
+                            </span>
+                          </div>
+
+                          {/* Segment 2: Legibility */}
+                          {aiFeedback.borders.status === 'pass' && (
+                            <div className="flex justify-between items-start bg-zinc-950 p-2.5 rounded-xl border border-zinc-900/50">
+                              <div>
+                                <p className="font-bold text-white uppercase">Step 2: Contrast & Text Legibility</p>
+                                <p className="text-[9px] text-zinc-550 mt-0.5 leading-normal">{aiFeedback.legibility.desc}</p>
+                              </div>
+                              <span className={`px-2 py-0.5 rounded text-[8px] font-black ${
+                                aiFeedback.legibility.status === 'pass' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-450'
+                              }`}>
+                                {aiFeedback.legibility.status === 'pass' ? 'PASS' : 'FAIL'}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Segment 3: Stamps */}
+                          {aiFeedback.borders.status === 'pass' && aiFeedback.legibility.status === 'pass' && (
+                            <div className="flex justify-between items-start bg-zinc-950 p-2.5 rounded-xl border border-zinc-900/50">
+                              <div>
+                                <p className="font-bold text-white uppercase">Step 3: Official Authority Stamp Verification</p>
+                                <p className="text-[9px] text-zinc-550 mt-0.5 leading-normal">{aiFeedback.stamps.desc}</p>
+                              </div>
+                              <span className={`px-2 py-0.5 rounded text-[8px] font-black ${
+                                aiFeedback.stamps.status === 'pass' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-450'
+                              }`}>
+                                {aiFeedback.stamps.status === 'pass' ? 'PASS' : 'PENDING'}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
               </div>
 
-              <div className="mt-8 flex items-start gap-4 p-4 bg-zinc-950/50 rounded-2xl border border-zinc-900">
+              {/* Footer Controls After Capture is complete */}
+              {isPhotoCaptured && !aiAnalyzing && (
+                <div className="mt-6 flex gap-4 pt-4 border-t border-zinc-900">
+                  <button 
+                    onClick={() => setIsPhotoCaptured(false)}
+                    className="flex-1 py-2.5 bg-zinc-900 hover:bg-zinc-850 text-zinc-400 hover:text-white text-xs font-black rounded-xl uppercase tracking-widest border border-zinc-800 transition cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Retake Photo</span>
+                  </button>
+
+                  {/* Disable Commit button if any AI checks failed */}
+                  {(aiFeedback.borders.status === 'fail' || aiFeedback.legibility.status === 'fail') ? (
+                    <div className="flex-1 bg-rose-500/10 border border-rose-500/20 px-3 py-2 rounded-xl text-center flex items-center justify-center gap-1">
+                      <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span className="text-[9px] font-mono font-black text-rose-450 uppercase tracking-wider">AI Quality Rejection</span>
+                    </div>
+                  ) : (
+                    <button 
+                      onClick={() => verifyDoc(activeCamDocId!)}
+                      className="flex-1 py-2.5 bg-[#47B275] text-white text-xs font-black rounded-xl uppercase tracking-widest shadow-xl shadow-emerald-500/20 hover:bg-emerald-600 transition cursor-pointer"
+                    >
+                      Commit to Vault
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-8 flex items-start gap-4 p-4 bg-zinc-950/50 rounded-2xl border border-zinc-900 text-left">
                 <AlertCircle className="w-5 h-5 text-[#FFC043] shrink-0" />
                 <div>
                   <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-1">Security Notice</h4>

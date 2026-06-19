@@ -310,6 +310,117 @@ export default function DashboardView() {
 
       </div>
 
+      {/* Visual Progress Tracker of Active Loads & Milestones */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between border-b border-zinc-900 pb-4 text-left">
+          <h3 className="text-sm font-black text-white uppercase tracking-widest flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[#276EF1]" />
+            Active Corridor Transit Milestones
+          </h3>
+          <span className="text-[10px] font-mono text-emerald-500 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20 uppercase tracking-widest">
+            Telemetry Feed Active
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {tasks.filter(t => t.status === 'TRANSIT' || gpsData[t.id]).map(task => {
+            const telemetry = gpsData[task.id] || { percent: 0, etaHours: 0, lat: 0, lng: 0, speed: 0 };
+            
+            // Define segment milestones
+            const milestones = [
+              { name: 'Loading', requiredPct: 0, desc: 'Sua Pan Yard' },
+              { name: 'Corridor', requiredPct: 35, desc: 'Palapye Junction' },
+              { name: 'Customs', requiredPct: 70, desc: 'Border Control' },
+              { name: 'Discharge', requiredPct: 100, desc: task.destination.split(' ')[0] || 'Terminal' }
+            ];
+
+            return (
+              <div 
+                key={`milestones-${task.id}`} 
+                className="bg-[#070707] border border-zinc-900 rounded-[2rem] p-6 text-left relative overflow-hidden flex flex-col justify-between hover:border-zinc-800 transition duration-300"
+              >
+                {/* Subtle light pulse background */}
+                <span className="absolute top-0 right-0 w-2 h-2 rounded-full bg-emerald-500 animate-ping m-6" />
+
+                <div>
+                  <div className="flex justify-between items-start mb-4">
+                    <div>
+                      <span className="text-[9px] font-mono font-black text-[#276EF1] uppercase tracking-widest bg-blue-500/10 border border-blue-500/20 px-2.5 py-0.5 rounded-full">
+                        {task.id}
+                      </span>
+                      <h4 className="text-sm font-black text-white uppercase tracking-tight mt-2">{task.cargo}</h4>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[9px] text-zinc-600 font-mono font-bold uppercase tracking-wider">Estimated Time of Arrival</p>
+                      <p className="text-sm font-mono font-bold text-[#FFC043]">{telemetry.etaHours} hrs ({Math.round(telemetry.percent)}% done)</p>
+                    </div>
+                  </div>
+
+                  {/* Visual Timeline Track */}
+                  <div className="relative py-6 mx-2">
+                    {/* Background Progress Track */}
+                    <div className="h-1 bg-zinc-900 rounded-full w-full relative">
+                      {/* Active Color Filler */}
+                      <div 
+                        className="h-full bg-gradient-to-r from-[#276EF1] via-[#FFC043] to-[#47B275] rounded-full transition-all duration-1000" 
+                        style={{ width: `${telemetry.percent}%` }}
+                      />
+                    </div>
+
+                    {/* Sliding Vehicle Marker Indicator */}
+                    <div 
+                      className="absolute top-1/2 -translate-y-1/2 -mt-0.5 w-6 h-6 bg-[#070707] border border-zinc-700/80 rounded-full shadow-lg flex items-center justify-center transition-all duration-1000 ease-out z-10"
+                      style={{ left: `calc(${telemetry.percent}% - 12px)` }}
+                    >
+                      <span className="text-xs">🚛</span>
+                    </div>
+
+                    {/* Milestones Node Bubbles */}
+                    <div className="absolute inset-0 flex justify-between items-center pointer-events-none mt-1">
+                      {milestones.map((m, idx) => {
+                        const isReached = telemetry.percent >= m.requiredPct;
+                        return (
+                          <div key={idx} className="flex flex-col items-center">
+                            <div className={`w-3 h-3 rounded-full border-2 transition-all duration-500 ${
+                              isReached 
+                                ? 'bg-[#070707] border-[#47B275]' 
+                                : 'bg-zinc-950 border-zinc-900'
+                            }`} />
+                            <span className={`text-[8px] font-bold uppercase tracking-wider mt-1.5 ${
+                              isReached ? 'text-zinc-300' : 'text-zinc-700'
+                            }`}>
+                              {m.name}
+                            </span>
+                            <span className="text-[7px] text-zinc-600 font-mono font-semibold">
+                              {m.desc}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 bg-zinc-950 p-3 rounded-2xl border border-zinc-900/60 text-[9px] font-mono mt-4 text-zinc-500">
+                  <div>
+                    <span className="text-zinc-700 uppercase font-black">Speed Feed:</span>
+                    <p className="text-white font-bold">{telemetry.speed} km/h</p>
+                  </div>
+                  <div>
+                    <span className="text-zinc-700 uppercase font-black">Co-ordinates:</span>
+                    <p className="text-white font-bold">{telemetry.lat}°S, {telemetry.lng}°E</p>
+                  </div>
+                  <div>
+                    <span className="text-zinc-700 uppercase font-black">Gateway:</span>
+                    <p className="text-emerald-500 font-bold uppercase tracking-tighter">Approved</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Active Tasks Feed */}
       <div className="space-y-4">
         <div className="flex items-center justify-between border-b border-zinc-900 pb-4">

@@ -17,6 +17,71 @@ export default function MarketplaceView() {
   const [comparingCarrierIds, setComparingCarrierIds] = useState<string[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [quickMatches, setQuickMatches] = useState<MarketplacePost[]>([]);
+  const [activeQuickBidPost, setActiveQuickBidPost] = useState<MarketplacePost | null>(null);
+
+  // States for Quick Bid Form (Carrier configurations preset dynamically)
+  const [bidValue, setBidValue] = useState<number>(0);
+  const [agreeEscrow, setAgreeEscrow] = useState<boolean>(true);
+  const [selectedTruck, setSelectedTruck] = useState<string>('Scania R500 Tri-Axle [B-991-AXY]');
+  const [selectedDriver, setSelectedDriver] = useState<string>('Mpho Molosi (PrDP verified, 99.2% on-time)');
+  const [transitTime, setTransitTime] = useState<string>('7.5 Hours (94% historical corridor velocity)');
+
+  // Preset configuration when opened
+  useEffect(() => {
+    if (activeQuickBidPost) {
+      const budgetValString = activeQuickBidPost.highestBid || activeQuickBidPost.budget || 'P12,000';
+      const parsedNum = parseInt(budgetValString.replace(/[^0-9]/g, '')) || 12000;
+      // Pre-fill optimized win-probability bid (e.g., 90% of current budget as default carrier pattern)
+      setBidValue(Math.round(parsedNum * 0.90));
+    }
+  }, [activeQuickBidPost]);
+
+  const handleSubmitQuickBid = () => {
+    if (!activeQuickBidPost) return;
+    
+    const formattedBid = `P${bidValue.toLocaleString()}`;
+    const hash = 'LM-' + Math.random().toString(36).substring(2, 8).toUpperCase() + '-AES256';
+    
+    // Update local posts list
+    setPosts(prev => prev.map(p => p.id === activeQuickBidPost.id ? { ...p, highestBid: formattedBid } : p));
+    
+    // Dispatch events to align Card layouts
+    const bidEvent = new CustomEvent('load-bid-updated', {
+      detail: {
+        postId: activeQuickBidPost.id,
+        bidAmount: formattedBid,
+        escrowHash: hash
+      }
+    });
+    window.dispatchEvent(bidEvent);
+
+    // Filter out of current QuickMatch radar list
+    setQuickMatches(prev => prev.filter(p => p.id !== activeQuickBidPost.id));
+
+    const toastEvent = new CustomEvent('app-toast', {
+      detail: {
+        message: 'SwiftLoad Bid Sealed!',
+        type: 'success',
+        description: `Your pre-configured bid of ${formattedBid} is committed with Escrow guarantees. Node hash: ${hash}`
+      }
+    });
+    window.dispatchEvent(toastEvent);
+
+    // Clean up
+    setActiveQuickBidPost(null);
+  };
+
+  // Hook to catch custom quick bid event from nested LoadCards
+  useEffect(() => {
+    const handleOpenQuickBid = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (customEvent.detail && customEvent.detail.post) {
+        setActiveQuickBidPost(customEvent.detail.post);
+      }
+    };
+    window.addEventListener('open-quick-bid-modal', handleOpenQuickBid);
+    return () => window.removeEventListener('open-quick-bid-modal', handleOpenQuickBid);
+  }, []);
 
   // Feed sync for horizontal Quick Match radar
   useEffect(() => {
@@ -259,7 +324,7 @@ export default function MarketplaceView() {
                             <span>Skip Cargo</span>
                           </button>
                           <button
-                            onClick={() => handleAcceptQuickMatch(post.id, post.title)}
+                            onClick={() => setActiveQuickBidPost(post)}
                             className="flex-1 py-2.5 bg-emerald-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest cursor-pointer transition flex items-center justify-center gap-1 hover:bg-emerald-600 shadow-md shadow-emerald-500/10 active:scale-95 border-none"
                           >
                             <Zap size={10} />
@@ -757,6 +822,169 @@ export default function MarketplaceView() {
                   className="flex-[2] py-4 bg-[#276EF1] text-white text-xs font-black uppercase tracking-widest rounded-2xl shadow-xl shadow-[#276EF1]/20 hover:bg-[#276EF1]/90 transition cursor-pointer"
                 >
                   Broadcast Posting
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Streamlined Quick Bid Modal with Prefilled Historical Defaults */}
+      <AnimatePresence>
+        {activeQuickBidPost && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setActiveQuickBidPost(null)}
+              className="absolute inset-0 bg-black/90 backdrop-blur-md"
+            />
+            
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 20 }}
+              className="bg-[#070707] border border-zinc-850 w-full max-w-xl rounded-[2.5rem] overflow-hidden relative shadow-2xl text-left"
+            >
+              <div className="bg-zinc-950/80 p-8 border-b border-zinc-900 flex justify-between items-center">
+                <div>
+                  <h2 className="text-xl font-black text-white tracking-tight uppercase">Quick Bid Protocol</h2>
+                  <p className="text-[10px] text-zinc-500 uppercase tracking-widest font-mono mt-1 font-bold">PRE-FILLED CORRIDOR DEFAULTS LOADED</p>
+                </div>
+                <button 
+                  onClick={() => setActiveQuickBidPost(null)}
+                  className="w-10 h-10 rounded-full bg-zinc-900 flex items-center justify-center text-zinc-400 hover:text-white transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-8 space-y-5 max-h-[65vh] overflow-y-auto scrollbar-hide text-zinc-300">
+                
+                {/* Visual Highlight card for corresponding opportunity */}
+                <div className="bg-zinc-950 p-4 rounded-2xl border border-zinc-900 space-y-2">
+                  <div className="flex justify-between text-[10px] uppercase font-mono font-bold tracking-wider text-[#276EF1]">
+                    <span>Opportunity Detail</span>
+                    <span>{activeQuickBidPost.category || 'Corridor Load'}</span>
+                  </div>
+                  <h3 className="text-sm font-black text-white uppercase">{activeQuickBidPost.title}</h3>
+                  <div className="grid grid-cols-2 gap-2 text-[10px] text-zinc-555 font-mono pt-1">
+                    <div>Route: <span className="text-zinc-300 font-bold">{activeQuickBidPost.destination || 'Internal'}</span></div>
+                    <div>Shipper: <span className="text-zinc-300 font-bold">{activeQuickBidPost.company}</span></div>
+                  </div>
+                </div>
+
+                {/* Preconfigured input: Bid Amount with increment controls */}
+                <div className="space-y-2 text-left">
+                  <div className="flex justify-between items-center px-1">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-zinc-500 font-mono">Streamlined Bid Offer (BWP)</label>
+                    <span className="text-[8px] bg-emerald-500/10 text-emerald-450 border border-emerald-500/20 px-2 py-0.5 rounded-full font-mono uppercase tracking-widest font-black">
+                      AI dynamic sweetspot matched
+                    </span>
+                  </div>
+                  
+                  <div className="bg-zinc-950 p-4 rounded-2xl border border-[#276EF1]/30 flex flex-col items-center justify-center space-y-3">
+                    <span className="text-2xl font-mono font-black text-white">
+                      P{bidValue.toLocaleString()}
+                    </span>
+                    
+                    {/* Micro-adjustment control grid */}
+                    <div className="grid grid-cols-4 gap-2 w-full">
+                      <button 
+                        onClick={() => setBidValue(v => Math.max(1000, v - 500))}
+                        className="py-1.5 px-2 bg-zinc-900 rounded-xl text-[9px] font-bold tracking-wider uppercase border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850 active:scale-95 transition"
+                      >
+                        -P500
+                      </button>
+                      <button 
+                        onClick={() => setBidValue(v => Math.max(100, v - 100))}
+                        className="py-1.5 px-2 bg-zinc-900 rounded-xl text-[9px] font-bold tracking-wider uppercase border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850 active:scale-95 transition"
+                      >
+                        -P100
+                      </button>
+                      <button 
+                        onClick={() => setBidValue(v => v + 100)}
+                        className="py-1.5 px-2 bg-zinc-900 rounded-xl text-[9px] font-bold tracking-wider uppercase border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850 active:scale-95 transition"
+                      >
+                        +P100
+                      </button>
+                      <button 
+                        onClick={() => setBidValue(v => v + 500)}
+                        className="py-1.5 px-2 bg-zinc-900 rounded-xl text-[9px] font-bold tracking-wider uppercase border border-zinc-800 text-zinc-400 hover:text-white hover:bg-zinc-850 active:scale-95 transition"
+                      >
+                        +P500
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Preconfigured defaults loaded */}
+                <div className="space-y-2.5">
+                  <span className="text-[9px] font-black uppercase tracking-widest text-zinc-550 font-mono block text-left mb-1">
+                    Historical Bidding Vehicle & Driver Presets
+                  </span>
+
+                  {/* Selected Truck config */}
+                  <div className="flex justify-between items-center bg-zinc-950 p-3 rounded-xl border border-zinc-900 text-left">
+                    <div>
+                      <p className="text-[8px] font-mono text-zinc-600 uppercase font-black">Preassigned Vehicle Fleet Unit</p>
+                      <p className="text-xs text-white font-black truncate">{selectedTruck}</p>
+                    </div>
+                    <span className="text-[9px] font-mono font-bold text-[#FFC043] bg-amber-500/15 border border-amber-500/20 px-2 py-0.5 rounded">Refrig Interlink</span>
+                  </div>
+
+                  {/* Selected Driver config */}
+                  <div className="flex justify-between items-center bg-zinc-950 p-3 rounded-xl border border-zinc-900 text-left">
+                    <div>
+                      <p className="text-[8px] font-mono text-zinc-600 uppercase font-black">PrDP Certified Local Driver</p>
+                      <p className="text-xs text-white font-black truncate">{selectedDriver}</p>
+                    </div>
+                    <span className="text-[9px] font-mono font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-500/20 px-2 py-0.5 rounded">99.2% Rating</span>
+                  </div>
+
+                  {/* Transit Time estimate info */}
+                  <div className="flex justify-between items-center bg-zinc-950 p-3 rounded-xl border border-zinc-900 text-left">
+                    <div>
+                      <p className="text-[8px] font-mono text-zinc-600 uppercase font-black">Corridor Velocity Estimate</p>
+                      <p className="text-xs text-white font-black truncate">{transitTime}</p>
+                    </div>
+                    <span className="text-[9px] font-mono font-bold text-[#276EF1] bg-blue-500/15 border border-blue-500/20 px-2 py-0.5 rounded">Historical Best</span>
+                  </div>
+                </div>
+
+                {/* Escrow protection agreement check */}
+                <label className="flex items-start gap-3 bg-zinc-950/40 p-4 rounded-xl border border-zinc-900 cursor-pointer hover:border-zinc-800 transition text-left">
+                  <input 
+                    type="checkbox" 
+                    checked={agreeEscrow} 
+                    onChange={(e) => setAgreeEscrow(e.target.checked)}
+                    className="w-4 h-4 rounded border-zinc-800 text-[#276EF1] focus:ring-[#276EF1] mt-0.5" 
+                  />
+                  <div>
+                    <span className="text-xs text-white font-bold block uppercase tracking-wide">Multi-Signature Escrow Lock</span>
+                    <span className="text-[10px] text-zinc-650 leading-relaxed block mt-0.5">
+                      Check to automatically hold 10% guarantee balance in verified Smart Contract SADC escrow nodes to guarantee on-time transit clearance.
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="p-8 bg-zinc-950/80 border-t border-zinc-900 flex gap-3">
+                <button 
+                  onClick={() => setActiveQuickBidPost(null)}
+                  className="flex-1 py-4 bg-zinc-900 hover:bg-zinc-850/80 text-zinc-400 hover:text-white text-xs font-black uppercase tracking-widest rounded-2xl border border-zinc-800 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button 
+                  onClick={handleSubmitQuickBid}
+                  disabled={!agreeEscrow}
+                  className={`flex-[2] py-4 bg-[#276EF1] text-white text-xs font-black uppercase tracking-widest rounded-2xl shadow-xl transition cursor-pointer ${
+                    agreeEscrow ? 'hover:bg-[#276EF1]/90 shadow-blue-500/10' : 'opacity-40 cursor-not-allowed'
+                  }`}
+                >
+                  Lock & Submit Quick Bid
                 </button>
               </div>
             </motion.div>
