@@ -10,6 +10,79 @@ interface PostLoadProps {
 export default function PostLoad({ userProfile, onPostLoad }: PostLoadProps) {
   const [step, setStep] = useState(1);
 
+  // Template States (Item #2)
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
+  const [saveTemplateName, setSaveTemplateName] = useState<string>('');
+  const [saveStatus, setSaveStatus] = useState<string|null>(null);
+
+  // Load Saved Templates on mount
+  useEffect(() => {
+    const saved = localStorage.getItem('loadmate_load_templates');
+    if (saved) {
+      try {
+        setTemplates(JSON.parse(saved));
+      } catch (err) {
+        console.error("Failed to parse templates: ", err);
+      }
+    }
+  }, []);
+
+  const handleSaveTemplate = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!saveTemplateName.trim()) return;
+    
+    const newTemplate = {
+      id: `template-${Date.now()}`,
+      name: saveTemplateName.trim(),
+      cargoType,
+      weightTons,
+      vehicleType,
+      bodyType,
+      pickup,
+      delivery,
+      openingPrice,
+      fmvLower,
+      fmvUpper
+    };
+
+    const updated = [...templates, newTemplate];
+    setTemplates(updated);
+    localStorage.setItem('loadmate_load_templates', JSON.stringify(updated));
+    setSaveTemplateName('');
+    setSaveStatus('Template saved successfully!');
+    setTimeout(() => setSaveStatus(null), 3000);
+  };
+
+  const handleSelectTemplate = (id: string) => {
+    setSelectedTemplateId(id);
+    if (!id) return;
+    const t = templates.find(item => item.id === id);
+    if (t) {
+      setCargoType(t.cargoType);
+      setWeightTons(t.weightTons);
+      setVehicleType(t.vehicleType);
+      setBodyType(t.bodyType);
+      setPickup(t.pickup);
+      setDelivery(t.delivery);
+      setOpeningPrice(t.openingPrice);
+      setFmvLower(t.fmvLower);
+      setFmvUpper(t.fmvUpper);
+      setSaveStatus(`Loaded templates: "${t.name}"`);
+      setTimeout(() => setSaveStatus(null), 2500);
+    }
+  };
+
+  const handleDeleteTemplate = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const updated = templates.filter(item => item.id !== id);
+    setTemplates(updated);
+    localStorage.setItem('loadmate_load_templates', JSON.stringify(updated));
+    if (selectedTemplateId === id) {
+      setSelectedTemplateId('');
+    }
+  };
+
   // Form Fields State
   const [cargoType, setCargoType] = useState('General Groceries');
   const [weightTons, setWeightTons] = useState<number>(3);
@@ -92,7 +165,7 @@ export default function PostLoad({ userProfile, onPostLoad }: PostLoadProps) {
       {/* Wizard Step Progress Header */}
       <div className="flex items-center justify-between mb-8 border-b border-slate-800 pb-5">
         <div className="space-y-1">
-          <h2 className="text-xl font-extrabold text-slate-100 tracking-tight">Post a New Load</h2>
+          <h2 className="text-xl font-extrabold text-slate-100 tracking-tight">Book a Truck</h2>
           <p className="text-xs text-slate-450 font-mono">Step {step} of 4: {getStepTitle(step)}</p>
         </div>
         <div className="flex gap-1.5">
@@ -106,6 +179,50 @@ export default function PostLoad({ userProfile, onPostLoad }: PostLoadProps) {
           ))}
         </div>
       </div>
+
+      {/* QUICK TEMPLATES LOADER (Item #2) */}
+      <div className="bg-slate-950/40 p-4 rounded-xl border border-slate-850/60 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-0.5 text-left">
+          <span className="text-[9px] font-mono text-amber-500 font-bold uppercase tracking-widest block leading-none">Reuse Settings</span>
+          <h4 className="text-xs font-bold text-slate-200">Load Templates</h4>
+          <p className="text-[10px] text-slate-500">Quickly reuse cargo specs and routes.</p>
+        </div>
+        
+        <div className="flex items-center gap-2 flex-1 max-w-sm justify-end">
+          {templates.length > 0 ? (
+            <div className="flex gap-1.5 w-full">
+              <select
+                value={selectedTemplateId}
+                onChange={e => handleSelectTemplate(e.target.value)}
+                className="flex-1 px-3 py-2 bg-slate-900 border border-slate-800 text-slate-200 rounded-xl text-xs focus:border-amber-500 outline-none cursor-pointer"
+              >
+                <option value="">-- Apply a Template --</option>
+                {templates.map(t => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+              {selectedTemplateId && (
+                <button
+                  type="button"
+                  onClick={(e) => handleDeleteTemplate(selectedTemplateId, e)}
+                  className="px-2.5 py-2 bg-red-400/10 hover:bg-red-400/20 text-red-400 rounded-xl text-[10px] border border-red-500/20 transition cursor-pointer"
+                  title="Delete Template"
+                >
+                  Delete
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="text-[10px] text-slate-500 font-mono italic">No templates saved yet</div>
+          )}
+        </div>
+      </div>
+
+      {saveStatus && (
+        <div className="mb-4 p-2.5 bg-emerald-500/10 text-emerald-400 text-xs rounded-xl border border-emerald-500/20 text-center animate-pulse">
+          {saveStatus}
+        </div>
+      )}
 
       {/* STEP 1: Fleet & Cargo Specs */}
       {step === 1 && (
@@ -298,7 +415,7 @@ export default function PostLoad({ userProfile, onPostLoad }: PostLoadProps) {
         <div className="space-y-5 animate-in fade-in slide-in-from-bottom-2 duration-300">
           <div className="bg-slate-950 rounded-2xl p-5 sm:p-6 border border-slate-850 text-xs sm:text-sm space-y-3.5 text-left">
             <h4 className="text-sm font-bold text-slate-200 border-b border-slate-800 pb-2 flex items-center gap-2 uppercase font-mono tracking-wider">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400" /> Confirm Shipping Manifest
+              <CheckCircle2 className="w-5 h-5 text-emerald-400" /> Confirm Transport Task
             </h4>
             
             <div className="grid grid-cols-2 gap-4">
@@ -332,8 +449,36 @@ export default function PostLoad({ userProfile, onPostLoad }: PostLoadProps) {
           <div className="rounded-xl border border-amber-500/10 bg-amber-500/5 p-4 text-[11px] text-slate-400 leading-relaxed space-y-1.5 text-left">
             <span className="text-amber-400 font-bold block uppercase font-mono tracking-wider">Compliance Attestation</span>
             <p>
-              By posting this freight manifest, I declare complying with DRTS guidelines and certifying the cargo matches environmental safety indices. Custody funds will be held in zero-trust LoadMate escrow prior to transport.
+              By booking this transport task, I declare complying with DRTS guidelines and certifying the cargo matches environmental safety indices. Custody funds will be held in zero-trust LoadMate escrow prior to transport.
             </p>
+          </div>
+
+          {/* SAVE CURRENT LOAD AS TEMPLATE */}
+          <div className="bg-slate-950 border border-slate-850 rounded-2xl p-4 sm:p-5 text-left space-y-3.5 mt-4">
+            <div>
+              <span className="text-[9px] font-mono text-amber-500 font-bold block uppercase leading-none">Instant Blueprint Archive</span>
+              <h4 className="text-xs font-bold text-white uppercase tracking-wider font-mono mt-1">Save current configuration as template</h4>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Preserve payload dimensions, vehicle constraints, and target pricing coordinates for instant one-click dispatch templates.
+            </p>
+            <form onSubmit={handleSaveTemplate} className="flex gap-2">
+              <input
+                type="text"
+                required
+                maxLength={40}
+                placeholder="Template name, e.g. Daily Coal Kanye to Gabs"
+                value={saveTemplateName}
+                onChange={e => setSaveTemplateName(e.target.value)}
+                className="flex-1 px-3.5 py-2.5 bg-slate-900 text-slate-200 placeholder-slate-650 border border-slate-800 rounded-xl text-xs focus:border-amber-500 outline-none"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold rounded-xl text-xs shrink-0 cursor-pointer transition-all border border-amber-550/20"
+              >
+                Save Template
+              </button>
+            </form>
           </div>
         </div>
       )}
@@ -369,7 +514,7 @@ export default function PostLoad({ userProfile, onPostLoad }: PostLoadProps) {
             className="py-2.5 px-6 bg-amber-500 hover:bg-amber-450 text-slate-950 font-extrabold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-all outline-none ml-auto cursor-pointer"
           >
             <Truck className="w-3.5 h-3.5" />
-            <span>Publish Manifest</span>
+            <span>Book a truck</span>
           </button>
         )}
       </div>

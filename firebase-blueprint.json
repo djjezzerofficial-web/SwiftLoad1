@@ -234,6 +234,76 @@
         }
       },
       "required": ["disputeId", "loadId", "createdBy", "reason", "status", "createdAt"]
+    },
+    "FleetMarketPost": {
+      "title": "FleetMarketPost",
+      "description": "A marketplace posting for an active Driver Wanted ad or Truck for Rent rental listing.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userRole": { "type": "string" },
+        "type": { "type": "string", "enum": ["driver_wanted", "truck_for_rent"] },
+        "title": { "type": "string" },
+        "vehicleType": { "type": "string", "enum": ["Light Truck", "Medium Truck", "Heavy Truck", "Extra Heavy"] },
+        "locationType": { "type": "string", "enum": ["Gaborone", "Regional"] },
+        "duration": { "type": "string" },
+        "experienceRequiredOrOffered": { "type": "string" },
+        "rateBwp": { "type": "number" },
+        "vehicleSpec": { "type": "string" },
+        "driverRequirements": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["unverified", "uploaded", "verified", "rejected"] },
+        "verifiedDocuments": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["postId", "userId", "userName", "type", "title", "vehicleType", "locationType", "duration", "rateBwp", "verificationStatus", "createdAt"]
+    },
+    "FleetMessage": {
+      "title": "FleetMessage",
+      "description": "An in-app secure chat message regarding a specific marketplace posting.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string" },
+        "postId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "receiverId": { "type": "string" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["messageId", "postId", "senderId", "senderName", "receiverId", "content", "createdAt"]
+    },
+    "NewsFeedPost": {
+      "title": "NewsFeedPost",
+      "description": "Social news feed ads posted by verified members advertising loads, trucks, and drivers to ease contracting.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userPhone": { "type": "string" },
+        "category": { "type": "string", "enum": ["available_load", "truck_for_rent", "driver_needed"] },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "origin": { "type": "string" },
+        "destination": { "type": "string" },
+        "cargoType": { "type": "string" },
+        "weightTons": { "type": "number" },
+        "cargoSize": { "type": "string", "enum": ["Full Truckload", "LTL"] },
+        "truckModel": { "type": "string" },
+        "rateBwp": { "type": "number" },
+        "experienceRequired": { "type": "string" },
+        "licenseClass": { "type": "string" },
+        "duration": { "type": "string" },
+        "likes": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["postId", "userId", "userName", "userEmail", "category", "title", "content", "createdAt"]
     }
   },
   "firestore": {
@@ -252,6 +322,18 @@
     "/disputes/{disputeId}": {
       "schema": "Dispute",
       "description": "Escrow hold arbitrations overseen by regulatory admins."
+    },
+    "/fleet_posts/{postId}": {
+      "schema": "FleetMarketPost",
+      "description": "Premium Fleet Marketplace postings linking drivers and vehicle opportunities."
+    },
+    "/fleet_posts/{postId}/messages/{messageId}": {
+      "schema": "FleetMessage",
+      "description": "Secure, private, in-app communications between fleet managers & truck owners."
+    },
+    "/news_feed/{postId}": {
+      "schema": "NewsFeedPost",
+      "description": "Logistics network news feed ads for loads, rentals, and driver assignments."
     }
   }
 }

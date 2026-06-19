@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap');
 @import "tailwindcss";
+@import "./variables.css";
 
 @theme {
   /* Fonts all across as requested */
@@ -57,6 +58,11 @@
   --color-yellow-500: #0abab5;
 }
 
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 80px;
+}
+
 body {
   background-color: #000000;
   color: #ffffff;
@@ -65,6 +71,13 @@ body {
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Enable hardware acceleration & momentum on overflow lists for maximum smoothness */
+.overflow-y-auto, .overflow-y-scroll, .overflow-x-auto {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Custom Sleek Scrollbar in Tiffany Green Theme */

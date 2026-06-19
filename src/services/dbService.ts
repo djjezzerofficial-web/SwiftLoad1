@@ -13,7 +13,7 @@ import {
   serverTimestamp 
 } from 'firebase/firestore';
 import { db, auth, isFirebasePlaceholder as firebaseRealPlaceholder, handleFirestoreError, OperationType } from '../firebase';
-import { UserProfile, FreightLoad, CarrierBid, LoadDispute, LoadStatus, BidStatus, UserRole } from '../types';
+import { UserProfile, FreightLoad, CarrierBid, LoadDispute, LoadStatus, BidStatus, UserRole, FleetMarketPost, FleetMessage, NewsFeedPost } from '../types';
 
 // Assign to the real Firebase placeholder check to enable real Firestore
 const isFirebasePlaceholder = firebaseRealPlaceholder;
@@ -257,6 +257,199 @@ export const dbService = {
       await setDoc(doc(db, 'disputes', dispute.disputeId), { ...dispute, ownerUid: dispute.createdBy });
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `disputes/${dispute.disputeId}`);
+    }
+  },
+
+  // --- FLEET MARKETPLACE SECTION ---
+  async fetchFleetPosts(): Promise<FleetMarketPost[]> {
+    if (isFirebasePlaceholder) {
+      return getLocalData<FleetMarketPost[]>('fleet_posts', []);
+    }
+
+    try {
+      const snapshot = await getDocs(collection(db, 'fleet_posts'));
+      const list: FleetMarketPost[] = [];
+      snapshot.forEach(docSnap => {
+        list.push(docSnap.data() as FleetMarketPost);
+      });
+      return list;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'fleet_posts');
+      return [];
+    }
+  },
+
+  async persistFleetPost(post: FleetMarketPost): Promise<void> {
+    if (isFirebasePlaceholder) {
+      const posts = getLocalData<FleetMarketPost[]>('fleet_posts', []);
+      const idx = posts.findIndex(p => p.postId === post.postId);
+      if (idx >= 0) {
+        posts[idx] = post;
+      } else {
+        posts.push(post);
+      }
+      setLocalData('fleet_posts', posts);
+      return;
+    }
+
+    try {
+      await setDoc(doc(db, 'fleet_posts', post.postId), { ...post, ownerUid: post.userId });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `fleet_posts/${post.postId}`);
+    }
+  },
+
+  async deleteFleetPost(postId: string): Promise<void> {
+    if (isFirebasePlaceholder) {
+      const posts = getLocalData<FleetMarketPost[]>('fleet_posts', []);
+      const updated = posts.filter(p => p.postId !== postId);
+      setLocalData('fleet_posts', updated);
+      return;
+    }
+
+    try {
+      await deleteDoc(doc(db, 'fleet_posts', postId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `fleet_posts/${postId}`);
+    }
+  },
+
+  async fetchFleetMessages(postId: string): Promise<FleetMessage[]> {
+    if (isFirebasePlaceholder) {
+      const msgs = getLocalData<FleetMessage[]>('fleet_messages', []);
+      return msgs.filter(m => m.postId === postId);
+    }
+
+    try {
+      const snapshot = await getDocs(collection(db, `fleet_posts/${postId}/messages`));
+      const list: FleetMessage[] = [];
+      snapshot.forEach(docSnap => {
+        list.push(docSnap.data() as FleetMessage);
+      });
+      return list;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, `fleet_posts/${postId}/messages`);
+      return [];
+    }
+  },
+
+  async persistFleetMessage(postId: string, message: FleetMessage): Promise<void> {
+    if (isFirebasePlaceholder) {
+      const msgs = getLocalData<FleetMessage[]>('fleet_messages', []);
+      msgs.push(message);
+      setLocalData('fleet_messages', msgs);
+      return;
+    }
+
+    try {
+      await setDoc(doc(db, `fleet_posts/${postId}/messages`, message.messageId), { ...message, ownerUid: message.senderId });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `fleet_posts/${postId}/messages/${message.messageId}`);
+    }
+  },
+
+  // --- NEWS FEED SECTION ---
+  async fetchNewsFeedPosts(): Promise<NewsFeedPost[]> {
+    if (isFirebasePlaceholder) {
+      return getLocalData<NewsFeedPost[]>('news_feed_posts', []);
+    }
+
+    try {
+      const snapshot = await getDocs(collection(db, 'news_feed'));
+      const list: NewsFeedPost[] = [];
+      snapshot.forEach(docSnap => {
+        list.push(docSnap.data() as NewsFeedPost);
+      });
+      return list;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.LIST, 'news_feed');
+      return [];
+    }
+  },
+
+  async persistNewsFeedPost(post: NewsFeedPost): Promise<void> {
+    if (isFirebasePlaceholder) {
+      const posts = getLocalData<NewsFeedPost[]>('news_feed_posts', []);
+      const idx = posts.findIndex(p => p.postId === post.postId);
+      if (idx >= 0) {
+        posts[idx] = post;
+      } else {
+        posts.push(post);
+      }
+      setLocalData('news_feed_posts', posts);
+      return;
+    }
+
+    try {
+      await setDoc(doc(db, 'news_feed', post.postId), { ...post, ownerUid: post.userId });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `news_feed/${post.postId}`);
+    }
+  },
+
+  async deleteNewsFeedPost(postId: string): Promise<void> {
+    if (isFirebasePlaceholder) {
+      const posts = getLocalData<NewsFeedPost[]>('news_feed_posts', []);
+      const updated = posts.filter(p => p.postId !== postId);
+      setLocalData('news_feed_posts', updated);
+      return;
+    }
+
+    try {
+      await deleteDoc(doc(db, 'news_feed', postId));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `news_feed/${postId}`);
+    }
+  },
+
+  async toggleLikeNewsFeedPost(postId: string, userId: string): Promise<NewsFeedPost | null> {
+    if (isFirebasePlaceholder) {
+      const posts = getLocalData<NewsFeedPost[]>('news_feed_posts', []);
+      const idx = posts.findIndex(p => p.postId === postId);
+      if (idx >= 0) {
+        const post = posts[idx];
+        const likes = post.likes || [];
+        const userLikedIndex = likes.indexOf(userId);
+        if (userLikedIndex >= 0) {
+          likes.splice(userLikedIndex, 1);
+        } else {
+          likes.push(userId);
+        }
+        post.likes = likes;
+        post.updatedAt = new Date().toISOString();
+        posts[idx] = post;
+        setLocalData('news_feed_posts', posts);
+        return post;
+      }
+      return null;
+    }
+
+    try {
+      const postRef = doc(db, 'news_feed', postId);
+      const docSnap = await getDoc(postRef);
+      if (docSnap.exists()) {
+        const post = docSnap.data() as NewsFeedPost;
+        const likes = post.likes || [];
+        const userLikedIndex = likes.indexOf(userId);
+        if (userLikedIndex >= 0) {
+          likes.splice(userLikedIndex, 1);
+        } else {
+          likes.push(userId);
+        }
+        const updatedFields = {
+          likes,
+          updatedAt: new Date().toISOString()
+        };
+        await updateDoc(postRef, updatedFields);
+        return {
+          ...post,
+          ...updatedFields
+        };
+      }
+      return null;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `news_feed/${postId}`);
+      return null;
     }
   }
 };

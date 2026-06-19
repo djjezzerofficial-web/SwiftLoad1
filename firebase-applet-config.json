@@ -1,9 +1,9 @@
 {
+  "projectId": "loadmateprojectz",
+  "appId": "1:584013412952:web:7f7e927a9826e3c032a82d",
   "apiKey": "AIzaSyBXTWoOVwaR_C1KjK2hpNia49X_YWJmJT8",
   "authDomain": "loadmateprojectz.firebaseapp.com",
-  "projectId": "loadmateprojectz",
   "storageBucket": "loadmateprojectz.firebasestorage.app",
   "messagingSenderId": "584013412952",
-  "appId": "1:584013412952:web:49902a4125c43c4b32a82d",
-  "firestoreDatabaseId": "(default)"
+  "measurementId": ""
 }

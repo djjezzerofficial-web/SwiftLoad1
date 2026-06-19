@@ -1,0 +1,80 @@
+{
+  "colors": {
+    "canvasBackground": "#070707",
+    "surfaceBackground": "#121212",
+    "borderAccent": "#222222",
+    "white": "#FFFFFF",
+    "black": "#000000",
+    "safetyBlue": "#276EF1",
+    "successGreen": "#47B275",
+    "alertYellow": "#FFC043",
+    "errorRed": "#F25138"
+  },
+  "spacing": {
+    "xxs": "4px",
+    "xs": "8px",
+    "sm": "12px",
+    "md": "16px",
+    "lg": "24px",
+    "xl": "32px",
+    "xxl": "48px"
+  },
+  "typography": {
+    "scaleRatio": "8:9",
+    "fontFamilies": {
+      "display": "Montserrat",
+      "body": "Inter",
+      "mono": "JetBrains Mono"
+    },
+    "scale": {
+      "displayLarge": {
+        "fontSize": "36px",
+        "lineHeight": "52px",
+        "fontWeight": "Light",
+        "letterSpacing": "1.0px"
+      },
+      "headingXXLarge": {
+        "fontSize": "32px",
+        "lineHeight": "48px",
+        "fontWeight": "Normal",
+        "letterSpacing": "1.5px"
+      },
+      "headingXLarge": {
+        "fontSize": "28px",
+        "lineHeight": "40px",
+        "fontWeight": "Medium",
+        "letterSpacing": "2.0px"
+      },
+      "paragraphLarge": {
+        "fontSize": "18px",
+        "lineHeight": "26px",
+        "fontWeight": "Normal",
+        "letterSpacing": "0.5px"
+      },
+      "paragraphMedium": {
+        "fontSize": "16px",
+        "lineHeight": "24px",
+        "fontWeight": "Normal",
+        "letterSpacing": "0.25px"
+      },
+      "labelMedium": {
+        "fontSize": "14px",
+        "lineHeight": "20px",
+        "fontWeight": "Medium",
+        "letterSpacing": "1.5px"
+      },
+      "labelSmall": {
+        "fontSize": "12px",
+        "lineHeight": "16px",
+        "fontWeight": "Medium",
+        "letterSpacing": "1.2px"
+      },
+      "paragraphXSmall": {
+        "fontSize": "12px",
+        "lineHeight": "16px",
+        "fontWeight": "Normal",
+        "letterSpacing": "0.25px"
+      }
+    }
+  }
+}

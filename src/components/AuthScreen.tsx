@@ -8,7 +8,7 @@ import {
   createUserWithEmailAndPassword,
   sendPasswordResetEmail
 } from 'firebase/auth';
-import { auth } from '../firebase';
+import { auth, loginWithGoogle } from '../firebase';
 
 interface AuthScreenProps {
   onAuthSuccess: (userProfile: UserProfile) => void;
@@ -143,6 +143,37 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
       }
     } finally {
       setIsSubmitted(false);
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setIsLoading(true);
+    setErrors({});
+    try {
+      const googleUser = await loginWithGoogle();
+      if (googleUser) {
+        let found = await dbService.getProfile(googleUser.uid);
+        if (!found) {
+          found = {
+            userId: googleUser.uid,
+            fullName: googleUser.displayName || googleUser.email?.split('@')[0].toUpperCase() || 'Verified Member',
+            email: googleUser.email || '',
+            role: 'individual_shipper',
+            kycStatus: 'verified',
+            kycDocuments: { nationalId: 'GOOGLE-OAUTH' },
+            phone: googleUser.phoneNumber || '+267 7100 0000',
+            trustScore: 98,
+            createdAt: new Date().toISOString()
+          };
+          await dbService.createOrUpdateProfile(found);
+        }
+        onAuthSuccess(found);
+      }
+    } catch (err: any) {
+      console.error("Google Auth error: ", err);
+      setErrors({ email: err.message || 'Google Authentication failed.' });
+    } finally {
       setIsLoading(false);
     }
   };
@@ -286,13 +317,13 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
 
           <div className="space-y-3">
             <h1 className="text-4xl font-extrabold tracking-tight bg-gradient-to-r from-amber-400 via-amber-200 to-white bg-clip-text text-transparent">
-              LoadMate
+              SwiftLoad
             </h1>
             <p className="text-sm font-semibold text-amber-500 bg-amber-500/10 border border-amber-550/20 px-2 py-0.5 rounded w-fit tracking-wide uppercase font-mono italic">
               "We do the heavy lifting for you"
             </p>
-            <p className="text-slate-400 text-xs leading-relaxed">
-              Securely scale transport manifestations inside the SADC region. Compare pricing with automated FMV indices and lock payments in safe ex-ante escrow prior to dispatch.
+            <p className="text-slate-300 text-sm leading-relaxed font-sans font-medium">
+              Your logistics marketplace with a performance-driven escrow system for your financial security. Large vehicle variety, high frequency, zero friction contracting. Expedite your return. Connect with our verified users.
             </p>
           </div>
 
@@ -339,6 +370,50 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
             </button>
           </div>
 
+          {/* Quick seeded login helpers - Moved prominently for extreme speed-of-access */}
+          <div className="bg-slate-950/40 border border-slate-800/80 p-4 rounded-xl space-y-3 text-left">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-mono text-amber-500 font-bold uppercase tracking-widest block flex items-center gap-1.5 animate-pulse">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Lightning One-Click Access (Speed-Demo)</span>
+              </span>
+              <span className="text-[9px] font-mono text-slate-500">Instance sandbox portal</span>
+            </div>
+            
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('logistics@bbrew.co.bw', 'corporate_shipper')}
+                className="p-2.5 border border-slate-800/80 rounded-xl bg-slate-900/50 hover:bg-slate-950 text-slate-300 flex items-center justify-between outline-none cursor-pointer duration-200 transition-all group hover:border-[#0abab5]/30"
+              >
+                <div>
+                  <span className="text-[10px] font-black block leading-none group-hover:text-amber-500 transition-colors">Botswana Breweries</span>
+                  <span className="text-[9px] text-slate-400 font-mono mt-1 leading-none block">Corporate Shipper</span>
+                </div>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleQuickLogin('kabo@freight.co.bw', 'owner_driver')}
+                className="p-2.5 border border-slate-800/80 rounded-xl bg-slate-900/50 hover:bg-slate-950 text-slate-300 flex items-center justify-between outline-none cursor-pointer duration-200 transition-all group hover:border-[#0abab5]/30"
+              >
+                <div>
+                  <span className="text-[10px] font-black block leading-none group-hover:text-amber-400 transition-colors">Kabo Letsholathebe</span>
+                  <span className="text-[9px] text-slate-400 font-mono mt-1 leading-none block">Owner Driver</span>
+                </div>
+                <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-500 group-hover:translate-x-0.5 transition-all" />
+              </button>
+            </div>
+          </div>
+
+          {/* Decorative divider */}
+          <div className="relative flex py-1 items-center">
+            <div className="flex-grow border-t border-slate-800/50"></div>
+            <span className="flex-shrink mx-3 text-[9px] text-slate-500 font-mono uppercase tracking-widest">Or authenticate securely</span>
+            <div className="flex-grow border-t border-slate-800/50"></div>
+          </div>
+
           {/* Form container */}
           <form onSubmit={handleSubmit} className="space-y-4 text-left">
             
@@ -354,7 +429,7 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@company.co.bw"
-                  className={`w-full bg-slate-950 text-slate-100 text-xs sm:text-sm pl-10 pr-4 py-2.5 rounded-xl border outline-none placeholder-slate-600 transition-all focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 ${
+                  className={`w-full bg-slate-950 text-slate-100 text-xs sm:text-sm pl-10 pr-4 py-3 rounded-xl border outline-none placeholder-slate-600 transition-all focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 ${
                     errors.email ? 'border-red-500/60 focus:border-red-500' : 'border-slate-800'
                   }`}
                 />
@@ -390,7 +465,7 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className={`w-full bg-slate-950 text-slate-100 text-xs sm:text-sm pl-10 pr-10 py-2.5 rounded-xl border outline-none placeholder-slate-600 transition-all focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 ${
+                  className={`w-full bg-slate-950 text-slate-100 text-xs sm:text-sm pl-10 pr-10 py-3 rounded-xl border outline-none placeholder-slate-600 transition-all focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 ${
                     errors.password ? 'border-red-500/60 focus:border-red-500' : 'border-slate-800'
                   }`}
                 />
@@ -531,35 +606,21 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
             </button>
           </form>
 
-          {/* Quick seeded login helpers (Page 11 Sandbox speculative helper) */}
-          <div className="border-t border-slate-800/80 pt-4.5 space-y-2 mt-4 text-left">
-            <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest block">Sandbox Testing Access Keys</span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('logistics@bbrew.co.bw', 'corporate_shipper')}
-                className="p-2 border border-slate-800/90 rounded-xl bg-slate-950/60 hover:bg-slate-950 text-slate-300 flex items-center justify-between outline-none cursor-pointer text-left font-sans duration-250 transition-all group"
-              >
-                <div>
-                  <span className="text-[10px] font-bold block leading-none group-hover:text-amber-400">Botswana Breweries</span>
-                  <span className="text-[9px] text-amber-500 font-mono mt-1 leading-none block">corporate_shipper</span>
-                </div>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-650 group-hover:text-amber-500 transition-colors" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('kabo@freight.co.bw', 'owner_driver')}
-                className="p-2 border border-slate-800/90 rounded-xl bg-slate-950/60 hover:bg-slate-950 text-slate-300 flex items-center justify-between outline-none cursor-pointer text-left font-sans duration-250 transition-all group"
-              >
-                <div>
-                  <span className="text-[10px] font-bold block leading-none group-hover:text-amber-400">Kabo Letsholathebe</span>
-                  <span className="text-[9px] text-amber-500 font-mono mt-1 leading-none block">owner_driver</span>
-                </div>
-                <ArrowRight className="w-3.5 h-3.5 text-slate-600 group-hover:text-amber-500 transition-colors" />
-              </button>
-            </div>
+          {/* Google Sign In option */}
+          <div className="pt-2 text-center">
+            <button
+              type="button"
+              onClick={handleGoogleAuth}
+              className="w-full py-2.5 sm:py-3 bg-slate-950 hover:bg-slate-900 border border-slate-800 hover:border-slate-700 text-slate-200 hover:text-slate-100 font-extrabold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 duration-300 cursor-pointer outline-none shadow-md"
+            >
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path fill="#EA4335" d="M12.24 10.285V14.4h6.887c-.315 1.886-2.122 5.515-6.887 5.515-4.1 0-7.443-3.39-7.443-7.57s3.343-7.57 7.443-7.57c2.33 0 3.89.965 4.78 1.825l3.235-3.11c-2.073-1.933-4.961-3.11-8.015-3.11C5.503 12 0 17.373 0 24c0 6.627 5.503 12 12.24 12 7.033 0 11.711-4.943 11.711-11.914 0-.802-.086-1.414-.19-1.801H12.24z"/>
+              </svg>
+              <span>Connect Google Workspace</span>
+            </button>
           </div>
+
+
 
         </div>
       </div>

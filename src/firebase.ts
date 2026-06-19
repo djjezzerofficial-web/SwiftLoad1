@@ -5,9 +5,22 @@ import firebaseConfig from '../firebase-applet-config.json';
 
 // Initialize App
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId || "(default)");
+export const db = getFirestore(app, (firebaseConfig as any).firestoreDatabaseId || "(default)");
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('https://www.googleapis.com/auth/calendar');
+googleProvider.addScope('https://www.googleapis.com/auth/forms');
+googleProvider.addScope('https://www.googleapis.com/auth/contacts');
+
+let cachedGoogleAccessToken: string | null = null;
+
+export function getGoogleAccessToken(): string | null {
+  return cachedGoogleAccessToken;
+}
+
+export function setGoogleAccessToken(token: string | null) {
+  cachedGoogleAccessToken = token;
+}
 
 // Connection Test
 export async function testConnection() {
@@ -83,6 +96,10 @@ export const isFirebasePlaceholder = firebaseConfig.apiKey === "placeholder-api-
 export async function loginWithGoogle() {
   try {
     const result = await signInWithPopup(auth, googleProvider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (credential?.accessToken) {
+      cachedGoogleAccessToken = credential.accessToken;
+    }
     return result.user;
   } catch (error) {
     console.error("Auth Exception Details: ", error);

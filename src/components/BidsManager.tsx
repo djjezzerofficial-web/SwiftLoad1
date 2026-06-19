@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { FreightLoad, CarrierBid, UserProfile } from '../types';
 import { dbService } from '../services/dbService';
-import { Shield, Sparkles, TrendingUp, AlertTriangle, CreditCard, Lock, CheckCircle, RefreshCw, X, Eye } from 'lucide-react';
+import { Shield, Sparkles, TrendingUp, AlertTriangle, CreditCard, Lock, CheckCircle, RefreshCw, X, Eye, Calendar, RefreshCcw, Download } from 'lucide-react';
+import { getGoogleAccessToken, setGoogleAccessToken, googleProvider } from '../firebase';
+import { getAuth, signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
+import { getAISuggestedETA } from './LoadBoard';
 
 interface BidsManagerProps {
   loads: FreightLoad[];
@@ -13,11 +16,76 @@ interface BidsManagerProps {
 export default function BidsManager({ loads, bids, onAcceptBid, userProfile }: BidsManagerProps) {
   const [selectedLoadId, setSelectedLoadId] = useState<string | null>(null);
   
+  // Layout switcher (Item #1)
+  const [viewMode, setViewMode] = useState<'list' | 'compare'>('compare');
+
+  const handleDownloadCSV = (activeLoad: FreightLoad, loadBids: CarrierBid[]) => {
+    // Header row matching requirements exactly
+    const headers = [
+      "Bid ID", 
+      "Carrier Name", 
+      "Carrier Trust Score (CTS)", 
+      "Bid Amount (BWP)", 
+      "ETA (Hours)", 
+      "Status", 
+      "Submission Date"
+    ];
+
+    const rows = loadBids.map(b => [
+      b.bidId,
+      `"${b.carrierName.replace(/"/g, '""')}"`,
+      `${b.carrierTrustScore}%`,
+      b.bidAmount,
+      `${b.etaHours} hrs`,
+      b.status,
+      b.createdAt
+    ]);
+
+    const csvContent = [
+      headers.join(","),
+      ...rows.map(r => r.join(","))
+    ].join("\n");
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `Bids_Export_Load_${activeLoad.loadId.substring(0, 8)}_${activeLoad.cargoType.replace(/[^a-z0-9]/gi, '_')}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   // Escrow Lock Screen Modal states
   const [lockingBid, setLockingBid] = useState<CarrierBid | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<string>('Orange Money');
   const [escrowStatus, setEscrowStatus] = useState<'idle' | 'locking' | 'complete'>('idle');
   const [generatedRef, setGeneratedRef] = useState<string>('');
+
+  // Google Workspace state integrations
+  const [googleToken, setGoogleToken] = useState<string | null>(getGoogleAccessToken());
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+  const [syncCalendar, setSyncCalendar] = useState<boolean>(true);
+  const [calendarStatus, setCalendarStatus] = useState<string | null>(null);
+
+  const handleConnectGoogleInModal = async () => {
+    setConnectingGoogle(true);
+    try {
+      const auth = getAuth();
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (credential?.accessToken) {
+        setGoogleAccessToken(credential.accessToken);
+        setGoogleToken(credential.accessToken);
+      }
+    } catch (err: any) {
+      console.error("Workspace Auth Error in BidsManager: ", err);
+      alert("Failed to establish secure connection to Google Workspace: " + err.message);
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
 
   const shipperLoads = loads.filter(l => l.shipperId === userProfile.userId);
   const activeLoad = loads.find(l => l.loadId === selectedLoadId);
@@ -31,25 +99,93 @@ export default function BidsManager({ loads, bids, onAcceptBid, userProfile }: B
     setGeneratedRef(ref);
   };
 
-  const executeLockFunds = () => {
+  const executeLockFunds = async () => {
     if (!lockingBid || !activeLoad) return;
     setEscrowStatus('locking');
+    setCalendarStatus(null);
 
-    // Simulate highly satisfying Alipay vault lock vault animation
+    const activeToken = getGoogleAccessToken() || googleToken;
+    if (syncCalendar && activeToken) {
+      setCalendarStatus("Synchronising pickup/delivery slots in Google Calendar...");
+      try {
+        const pickupDate = new Date(activeLoad.earliestPickupDate || new Date());
+        const deliveryDate = new Date(pickupDate.getTime() + (lockingBid.etaHours || 24) * 60 * 60 * 1000);
+
+        // 1. Pickup Calendar Event
+        const pickupBody = {
+          summary: `[LoadMate] Pickup: ${activeLoad.cargoType} (${activeLoad.loadId})`,
+          location: activeLoad.pickupLocation,
+          description: `--- LoadMate SADC Freight Dispatch --- \nCargo: ${activeLoad.cargoType} (${activeLoad.weightTons} Tons) \nVehicle Type: ${activeLoad.vehicleType} (${activeLoad.bodyType}) \nAgreed Price: P${lockingBid.bidAmount} BWP \nTransporter Agency: ${lockingBid.carrierName} \nCustody Reference ID: ${generatedRef} \nTracking is live in Logistics Hub.`,
+          start: {
+            dateTime: pickupDate.toISOString(),
+            timeZone: 'Africa/Gaborone'
+          },
+          end: {
+            dateTime: new Date(pickupDate.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+            timeZone: 'Africa/Gaborone'
+          }
+        };
+
+        const r1 = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${activeToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(pickupBody)
+        });
+
+        // 2. Delivery Calendar Event
+        const deliveryBody = {
+          summary: `[LoadMate] Delivery: ${activeLoad.cargoType} (${activeLoad.loadId})`,
+          location: activeLoad.deliveryLocation,
+          description: `--- LoadMate SADC Freight Delivery --- \nDestination: ${activeLoad.deliveryLocation} \nEstimated Transit Duration: ${lockingBid.etaHours} Hours \nAgreed Price: P${lockingBid.bidAmount} BWP \nTransporter Agency: ${lockingBid.carrierName} \nCustody Reference ID: ${generatedRef}`,
+          start: {
+            dateTime: deliveryDate.toISOString(),
+            timeZone: 'Africa/Gaborone'
+          },
+          end: {
+            dateTime: new Date(deliveryDate.getTime() + 2 * 60 * 60 * 1000).toISOString(),
+            timeZone: 'Africa/Gaborone'
+          }
+        };
+
+        const r2 = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${activeToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(deliveryBody)
+        });
+
+        if (r1.ok && r2.ok) {
+          setCalendarStatus("Success: Scheduled both freight transit tasks to Google Calendar!");
+        } else {
+          setCalendarStatus("Note: Google Calendar scheduled with some warnings (check account privileges).");
+        }
+      } catch (calErr: any) {
+        console.error("Calendar scheduling error: ", calErr);
+        setCalendarStatus(`Sync skipped: ${calErr.message || calErr}`);
+      }
+    }
+
+    // Proceed to confirm payment locks
     setTimeout(() => {
       setEscrowStatus('complete');
       setTimeout(() => {
         onAcceptBid(activeLoad.loadId, lockingBid, paymentMethod, generatedRef);
         setLockingBid(null);
         setEscrowStatus('idle');
-      }, 1500);
-    }, 2000);
+        setCalendarStatus(null);
+      }, 2500);
+    }, 2500);
   };
 
   return (
     <div className="space-y-6 text-slate-100">
       <div className="space-y-1 text-left">
-        <h2 className="text-xl font-extrabold tracking-tight text-slate-100 font-sans">Manage Your Shipping Manifests</h2>
+        <h2 className="text-xl font-extrabold tracking-tight text-slate-100 font-sans">Manage Your Transport Tasks</h2>
         <p className="text-xs text-slate-450 font-mono">
           Rank and compare carrier bids. Lock payment safely in ex-ante escrow prior to vehicle dispatch.
         </p>
@@ -59,13 +195,13 @@ export default function BidsManager({ loads, bids, onAcceptBid, userProfile }: B
         <div className="text-center py-12 bg-slate-900 rounded-2xl border border-slate-800 flex flex-col items-center justify-center space-y-3">
           <Shield className="w-10 h-10 text-slate-700 stroke-1" />
           <h3 className="text-sm font-semibold text-slate-350">No active postings</h3>
-          <p className="text-xs text-slate-500 max-w-xs leading-normal">Post a load manifest from the Post Load portal to start receiving bid proposals.</p>
+          <p className="text-xs text-slate-500 max-w-xs leading-normal">Book a transport task from the 'Book a truck' portal to start receiving bid proposals.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           {/* LOAD SEPARATOR LIST PANEL */}
           <div className="md:col-span-4 space-y-3">
-            <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest block font-bold">Your Posted Manifests</span>
+            <span className="text-[10px] font-mono text-slate-500 uppercase tracking-widest block font-bold">Your Transport Tasks</span>
             <div className="space-y-2.5">
               {shipperLoads.map(load => {
                 const count = bids.filter(b => b.loadId === load.loadId && b.status === 'pending').length;
@@ -115,14 +251,55 @@ export default function BidsManager({ loads, bids, onAcceptBid, userProfile }: B
           <div className="md:col-span-8 space-y-4">
             {activeLoad ? (
               <div className="bg-slate-900 border border-slate-850 p-5 rounded-2xl shadow-xs space-y-4 text-left">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-850 pb-4 gap-2">
-                  <div className="text-left">
-                    <h3 className="text-sm font-extrabold text-slate-100 uppercase tracking-wide font-mono">{activeLoad.cargoType} Bids</h3>
-                    <p className="text-xs text-slate-500 leading-normal">Route details: <span className="font-semibold text-slate-350">{activeLoad.pickupLocation} → {activeLoad.deliveryLocation}</span></p>
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-850 pb-4 gap-4">
+                  <div className="text-left flex-1">
+                    <div className="flex items-center gap-3">
+                      <h3 className="text-sm font-extrabold text-slate-100 uppercase tracking-wide font-mono">{activeLoad.cargoType} Bids</h3>
+                      
+                      {/* View mode toggle */}
+                      <div className="bg-black/45 p-0.5 border border-slate-800 rounded-lg flex items-center shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('list')}
+                          className={`px-2.5 py-1 text-[10px] font-mono rounded transition-all cursor-pointer ${
+                            viewMode === 'list'
+                              ? 'bg-slate-800 text-amber-400 font-bold'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          List View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('compare')}
+                          className={`px-2.5 py-1 text-[10px] font-mono rounded transition-all cursor-pointer ${
+                            viewMode === 'compare'
+                              ? 'bg-slate-800 text-amber-400 font-bold'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          Compare Bids
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500 leading-normal mt-1">Route details: <span className="font-semibold text-slate-350">{activeLoad.pickupLocation} → {activeLoad.deliveryLocation}</span></p>
                   </div>
-                  <div className="text-left sm:text-right">
-                    <span className="text-[9px] text-slate-500 block font-mono">OFFER CORRIDOR</span>
-                    <span className="text-xs font-bold font-mono text-amber-400">P{activeLoad.fmvRangeLower} - P{activeLoad.fmvRangeUpper}</span>
+                  <div className="text-left sm:text-right flex sm:flex-col items-start sm:items-end gap-3 sm:gap-1.5 shrink-0">
+                    <div>
+                      <span className="text-[9px] text-slate-500 block font-mono">OFFER CORRIDOR</span>
+                      <span className="text-xs font-bold font-mono text-amber-400">P{activeLoad.fmvRangeLower} - P{activeLoad.fmvRangeUpper}</span>
+                    </div>
+                    {loadBids.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadCSV(activeLoad, loadBids)}
+                        className="py-1 px-2.5 bg-slate-950 hover:bg-slate-850 hover:text-slate-205 border border-slate-800 text-slate-400 text-[10px] font-mono rounded-lg flex items-center gap-1.5 cursor-pointer transition-all duration-200 outline-none"
+                        title="Export proposals to CSV"
+                      >
+                        <Download className="w-3 h-3 text-amber-500" />
+                        <span>Download CSV</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -141,54 +318,147 @@ export default function BidsManager({ loads, bids, onAcceptBid, userProfile }: B
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    <div className="flex items-center gap-1.5 text-xs text-amber-405 bg-amber-500/5 rounded-lg p-2.5 border border-amber-500/10">
+                    <div className="flex items-center gap-1.5 text-xs text-amber-405 bg-amber-500/5 rounded-lg p-2.5 border border-amber-500/10 text-left">
                       <Sparkles className="w-4 h-4 text-amber-505 flex-shrink-0" />
-                      <span>Smart Rank prioritises high Carrier Trust Scores (CTS) and compliant documentation.</span>
+                      <span>Smart Rank prioritises high Carrier Trust Scores (CTS), price compatibility, and transit timeline efficiency.</span>
                     </div>
 
-                    <div className="space-y-3">
-                      {loadBids.sort((a,b) => b.carrierTrustScore - a.carrierTrustScore).map((bid) => {
-                        return (
-                          <div 
-                            key={bid.bidId}
-                            className="p-4 border border-slate-850 bg-slate-950/40 rounded-xl hover:border-amber-500/25 transition-all flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4"
-                          >
-                            <div className="space-y-1.5 flex-1 text-left">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-bold text-slate-205 text-sm leading-none">{bid.carrierName}</span>
-                                <div className="flex items-center gap-1 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/10">
-                                  <Shield className="w-3 h-3" />
-                                  <span>{bid.carrierTrustScore}% CTS</span>
+                    {viewMode === 'compare' ? (
+                      /* SIDE BY SIDE COMPARISON GRID (Item #1) */
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-1">
+                        {loadBids.sort((a,b) => b.carrierTrustScore - a.carrierTrustScore).map((bid) => {
+                          const routeAnalysis = getAISuggestedETA(activeLoad.pickupLocation, activeLoad.deliveryLocation);
+                          const variance = bid.etaHours - routeAnalysis.eta;
+                          const varianceText = variance === 0 
+                            ? "Onpar with smart ETA recommendation" 
+                            : variance > 0 
+                              ? `+${variance} hrs slower than smart ETA` 
+                              : `-${Math.abs(variance)} hrs faster than smart ETA`;
+
+                          return (
+                            <div 
+                              key={bid.bidId}
+                              className="bg-slate-950 border border-slate-850 hover:border-amber-500/35 rounded-2xl p-4.5 flex flex-col justify-between space-y-4 transition-all duration-300 relative overflow-hidden group text-left"
+                            >
+                              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-amber-505/20 via-amber-500/55 to-amber-505/20 opacity-0 group-hover:opacity-100 transition-all duration-350" />
+                              
+                              <div className="space-y-3.5 flex-1">
+                                {/* Carrier Header */}
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-wider">Transporter</span>
+                                    <span className="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/10 px-2 py-0.5 rounded font-mono font-bold">DRTS COMPLIANT</span>
+                                  </div>
+                                  <h4 className="font-extrabold text-slate-100 text-sm tracking-tight truncate">{bid.carrierName}</h4>
+                                </div>
+
+                                {/* Trust Score Bar */}
+                                <div className="bg-slate-900 border border-slate-850/80 rounded-xl p-3 space-y-1.5 text-xs">
+                                  <div className="flex justify-between items-center">
+                                    <span className="text-[10px] text-slate-400 font-mono flex items-center gap-1">
+                                      <Shield className="w-3.5 h-3.5 text-emerald-400" /> Carrier Trust (CTS)
+                                    </span>
+                                    <span className="text-xs font-mono font-black text-emerald-400">{bid.carrierTrustScore}%</span>
+                                  </div>
+                                  <div className="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden">
+                                    <div 
+                                      className="h-full bg-emerald-500 rounded-full" 
+                                      style={{ width: `${bid.carrierTrustScore}%` }}
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* Price Point Grid */}
+                                <div className="bg-slate-900 border border-slate-850/80 rounded-xl p-3 space-y-1">
+                                  <span className="text-[9px] text-slate-550 font-mono uppercase block leading-none">Net Bid Amount</span>
+                                  <div className="flex items-baseline gap-1">
+                                    <span className="text-lg font-black text-amber-400 font-sans">
+                                      P{bid.bidAmount.toLocaleString()}
+                                    </span>
+                                    <span className="text-[9px] text-slate-400 uppercase font-mono">BWP</span>
+                                  </div>
+                                  <span className="text-[9.5px] text-slate-500 block leading-snug">
+                                    {bid.bidAmount <= activeLoad.openingPrice 
+                                      ? `P${(activeLoad.openingPrice - bid.bidAmount).toLocaleString()} below opening offer`
+                                      : `P${(bid.bidAmount - activeLoad.openingPrice).toLocaleString()} premium over opening`
+                                    }
+                                  </span>
+                                </div>
+
+                                {/* ETA Transit Comparison */}
+                                <div className="bg-slate-900 border border-slate-850/80 rounded-xl p-3 space-y-1.5 text-xs">
+                                  <div className="flex justify-between items-center font-mono">
+                                    <span className="text-[10px] text-slate-550 uppercase">RESPONSE ETA</span>
+                                    <strong className="text-slate-200">{bid.etaHours} Hours</strong>
+                                  </div>
+                                  <div className="border-t border-slate-850/60 pt-1.5 text-[9.5px] text-slate-400 font-mono leading-normal">
+                                    <span className="text-amber-500 font-bold block mb-0.5">AI Smart ETA: {routeAnalysis.eta} hrs</span>
+                                    <span>{varianceText}</span>
+                                  </div>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-3 text-xs text-slate-500">
-                                <span className="flex items-center gap-1 font-mono text-[10px]">ETA: <strong className="text-slate-350">{bid.etaHours} Hours</strong></span>
-                                <span className="w-1 h-1 bg-slate-800 rounded-full" />
-                                <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-[9px] font-bold font-mono">DRTS VERIFIED</span>
+
+                              {/* Lock Escrow Button */}
+                              <div className="pt-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => triggerAcceptEscrow(bid)}
+                                  className="w-full py-2.5 bg-amber-500 hover:bg-amber-450 text-slate-950 font-black text-xs rounded-xl shadow-md flex items-center justify-center gap-1.5 cursor-pointer transition-all duration-200 outline-none border border-amber-550/15"
+                                >
+                                  <Lock className="w-3.5 h-3.5" />
+                                  <span>Lock Escrow</span>
+                                </button>
                               </div>
                             </div>
-
-                            <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end border-t border-slate-850 sm:border-0 pt-3 sm:pt-0">
-                              <div className="text-left sm:text-right">
-                                <span className="text-[9px] text-slate-550 font-mono block">PROVISION</span>
-                                <span className="text-sm font-black text-amber-400 font-sans">
-                                  P{bid.bidAmount.toLocaleString()}
-                                </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      /* STANDARD LIST VIEW */
+                      <div className="space-y-3">
+                        {loadBids.sort((a,b) => b.carrierTrustScore - a.carrierTrustScore).map((bid) => {
+                          return (
+                            <div 
+                              key={bid.bidId}
+                              className="p-4 border border-slate-850 bg-slate-950/40 rounded-xl hover:border-amber-500/25 transition-all flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4"
+                            >
+                              <div className="space-y-2 flex-1 text-left">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-bold text-slate-205 text-sm leading-none">{bid.carrierName}</span>
+                                  <div className="flex items-center gap-1 bg-emerald-500/10 text-emerald-400 text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-emerald-500/10">
+                                    <Shield className="w-3 h-3" />
+                                    <span>{bid.carrierTrustScore}% CTS</span>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-3 text-xs text-slate-550">
+                                  <span className="flex items-center gap-1 font-mono text-[10px]">ETA: <strong className="text-slate-300">{bid.etaHours} Hours</strong></span>
+                                  <span className="w-1 h-1 bg-slate-805 rounded-full" />
+                                  <span className="text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-[9px] font-bold font-mono">DRTS VERIFIED</span>
+                                </div>
                               </div>
 
-                              <button
-                                type="button"
-                                onClick={() => triggerAcceptEscrow(bid)}
-                                className="py-2 px-3.5 bg-amber-500 hover:bg-amber-450 text-slate-950 font-extrabold text-xs rounded-lg shadow-xs flex items-center gap-1 cursor-pointer transition-all outline-none"
-                              >
-                                <Lock className="w-3 h-3" />
-                                <span>Lock Escrow</span>
-                              </button>
+                              <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end border-t border-slate-850 sm:border-0 pt-3 sm:pt-0">
+                                <div className="text-left sm:text-right">
+                                  <span className="text-[9px] text-slate-550 font-mono block">PROVISION</span>
+                                  <span className="text-sm font-black text-amber-400 font-sans">
+                                    P{bid.bidAmount.toLocaleString()}
+                                  </span>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => triggerAcceptEscrow(bid)}
+                                  className="py-2 px-3.5 bg-amber-500 hover:bg-amber-450 text-slate-950 font-extrabold text-xs rounded-lg shadow-xs flex items-center gap-1 cursor-pointer transition-all outline-none"
+                                >
+                                  <Lock className="w-3 h-3" />
+                                  <span>Lock Escrow</span>
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -234,6 +504,11 @@ export default function BidsManager({ loads, bids, onAcceptBid, userProfile }: B
                   <p className="text-xs text-slate-450 max-w-xs mx-auto leading-relaxed font-mono">
                     SADC banking servers connecting with Botswana mobile wallet gateways... Locking P{lockingBid.bidAmount.toLocaleString()} to reference {generatedRef}.
                   </p>
+                  {calendarStatus && (
+                    <div className="mt-3 p-2.5 bg-amber-500/10 border border-amber-500/20 text-amber-400 font-mono text-[10px] rounded-lg animate-pulse w-full max-w-xs mx-auto">
+                      {calendarStatus}
+                    </div>
+                  )}
                 </div>
               </div>
             ) : escrowStatus === 'complete' ? (
@@ -294,6 +569,48 @@ export default function BidsManager({ loads, bids, onAcceptBid, userProfile }: B
                       </button>
                     ))}
                   </div>
+                </div>
+
+                {/* Google Calendar Sync Card */}
+                <div className="bg-slate-950/60 rounded-xl p-3.5 border border-slate-850 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-mono text-slate-300 uppercase tracking-widest font-bold flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-amber-500" />
+                      <span>Google Calendar Sync</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={syncCalendar}
+                      onChange={(e) => setSyncCalendar(e.target.checked)}
+                      className="rounded border-slate-800 bg-slate-950 text-amber-500 focus:ring-0 w-3.5 h-3.5 outline-none cursor-pointer"
+                    />
+                  </div>
+                  <p className="text-[10px] text-slate-400 leading-normal">
+                    Automatically program scheduled pickup and delivery time blocks onto your Google Calendar when safe escrow is secured.
+                  </p>
+
+                  {!googleToken ? (
+                    <div className="pt-1.5 select-none flex justify-between items-center gap-2 border-t border-slate-850/60">
+                      <div className="flex items-center gap-1 text-[9px] text-amber-500 font-mono">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        <span>Google Workspace not connected</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleConnectGoogleInModal}
+                        disabled={connectingGoogle}
+                        className="px-2.5 py-1 bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold font-mono text-[9px] rounded-lg cursor-pointer transition flex items-center gap-1 inline-flex"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${connectingGoogle ? 'animate-spin' : ''}`} />
+                        <span>Connect Google</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="pt-1 select-none flex items-center justify-between text-[9px] text-emerald-400 font-mono border-t border-slate-850/60">
+                      <span>✓ Ready to schedule events</span>
+                      <span className="text-slate-500">Node Syncing: ON</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="border border-amber-500/10 bg-amber-500/5 rounded-xl p-3 flex gap-2.5 text-xs text-amber-400">

@@ -1,5 +1,5 @@
 {
-  "name": "LoadMate SADC Freight Escrow",
+  "name": "SwiftLoad",
   "description": "Intelligent SADC freight peer-to-peer bidding and ex-ante escrow platform aligned with Botswana DRTS compliance, featuring carrier trust scores, simulated GPS tracking and AI PoD photo verification.",
   "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

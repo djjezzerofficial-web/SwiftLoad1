@@ -27,14 +27,17 @@ service cloud.firestore {
     }
 
     // 3. Root General collections (Loads, Bids, disputes)
-    // Every record includes an ownerUid field (or the role-specific equivalent) checked against request.auth.uid before any action.
+    // Read access is open to any signed-in user to support the real-time shared Load Board and active monitoring.
+    // Write access is strictly guarded with identity constraints to ensure data integrity.
     match /loads/{loadId} {
+      allow read: if isSignedIn();
+
       allow create: if isSignedIn() && (
         request.resource.data.ownerUid == request.auth.uid || 
         request.resource.data.shipperId == request.auth.uid
       );
       
-      allow read, write: if isSignedIn() && (
+      allow write: if isSignedIn() && (
         resource.data.ownerUid == request.auth.uid || 
         resource.data.shipperId == request.auth.uid || 
         resource.data.carrierId == request.auth.uid
@@ -42,12 +45,14 @@ service cloud.firestore {
 
       // Bids inside Loads
       match /bids/{bidId} {
+        allow read: if isSignedIn();
+        
         allow create: if isSignedIn() && (
           request.resource.data.ownerUid == request.auth.uid ||
           request.resource.data.carrierId == request.auth.uid
         );
         
-        allow read, write: if isSignedIn() && (
+        allow write: if isSignedIn() && (
           resource.data.ownerUid == request.auth.uid ||
           resource.data.carrierId == request.auth.uid ||
           get(/databases/$(database)/documents/loads/$(loadId)).data.shipperId == request.auth.uid
@@ -56,14 +61,65 @@ service cloud.firestore {
     }
 
     match /disputes/{disputeId} {
+      allow read: if isSignedIn();
+      
       allow create: if isSignedIn() && (
         request.resource.data.ownerUid == request.auth.uid ||
         request.resource.data.createdBy == request.auth.uid
       );
       
-      allow read, write: if isSignedIn() && (
+      allow write: if isSignedIn() && (
         resource.data.ownerUid == request.auth.uid ||
         resource.data.createdBy == request.auth.uid
+      );
+    }
+
+    // 4. Fleet Marketplace
+    match /fleet_posts/{postId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.ownerUid == request.auth.uid
+      );
+      
+      allow write: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerUid == request.auth.uid
+      );
+
+      // Embedded in-app messaging inside each post
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        
+        allow create: if isSignedIn() && (
+          request.resource.data.senderId == request.auth.uid
+        );
+        
+        allow write: if isSignedIn() && (
+          resource.data.senderId == request.auth.uid
+        );
+      }
+    }
+
+    // 5. News Feed
+    match /news_feed/{postId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.ownerUid == request.auth.uid
+      );
+      
+      allow update: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerUid == request.auth.uid ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'updatedAt'])
+      );
+      
+      allow delete: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.ownerUid == request.auth.uid
       );
     }
   }
