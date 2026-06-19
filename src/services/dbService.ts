@@ -53,6 +53,23 @@ function setLocalData<T>(key: string, data: T) {
   localStorage.setItem(`loadmate_${key}`, JSON.stringify(data));
 }
 
+function sanitizeForFirestore<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(item => sanitizeForFirestore(item)) as T;
+  }
+
+  if (value && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).reduce((acc, [key, entry]) => {
+      if (entry !== undefined) {
+        (acc as Record<string, unknown>)[key] = sanitizeForFirestore(entry);
+      }
+      return acc;
+    }, {} as Record<string, unknown>) as T;
+  }
+
+  return value;
+}
+
 // Global state trackers for offline-fallback mode
 let localLoads = getLocalData<FreightLoad[]>('loads', INITIAL_LOADS);
 let localBids = getLocalData<CarrierBid[]>('bids', INITIAL_BIDS);
@@ -91,7 +108,7 @@ export const dbService = {
     }
 
     try {
-      await setDoc(doc(db, 'users', profile.userId), { ...profile, ownerUid: profile.userId });
+      await setDoc(doc(db, 'users', profile.userId), sanitizeForFirestore({ ...profile, ownerUid: profile.userId }));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `users/${profile.userId}`);
     }
@@ -146,7 +163,7 @@ export const dbService = {
     }
 
     try {
-      await setDoc(doc(db, 'loads', load.loadId), { ...load, ownerUid: load.shipperId });
+      await setDoc(doc(db, 'loads', load.loadId), sanitizeForFirestore({ ...load, ownerUid: load.shipperId }));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `loads/${load.loadId}`);
     }
@@ -202,7 +219,7 @@ export const dbService = {
     }
 
     try {
-      await setDoc(doc(db, `loads/${loadId}/bids`, bid.bidId), { ...bid, ownerUid: bid.carrierId });
+      await setDoc(doc(db, `loads/${loadId}/bids`, bid.bidId), sanitizeForFirestore({ ...bid, ownerUid: bid.carrierId }));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `loads/${loadId}/bids/${bid.bidId}`);
     }
@@ -254,7 +271,7 @@ export const dbService = {
     }
 
     try {
-      await setDoc(doc(db, 'disputes', dispute.disputeId), { ...dispute, ownerUid: dispute.createdBy });
+      await setDoc(doc(db, 'disputes', dispute.disputeId), sanitizeForFirestore({ ...dispute, ownerUid: dispute.createdBy }));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `disputes/${dispute.disputeId}`);
     }
@@ -293,7 +310,7 @@ export const dbService = {
     }
 
     try {
-      await setDoc(doc(db, 'fleet_posts', post.postId), { ...post, ownerUid: post.userId });
+      await setDoc(doc(db, 'fleet_posts', post.postId), sanitizeForFirestore({ ...post, ownerUid: post.userId }));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `fleet_posts/${post.postId}`);
     }
@@ -342,7 +359,7 @@ export const dbService = {
     }
 
     try {
-      await setDoc(doc(db, `fleet_posts/${postId}/messages`, message.messageId), { ...message, ownerUid: message.senderId });
+      await setDoc(doc(db, `fleet_posts/${postId}/messages`, message.messageId), sanitizeForFirestore({ ...message, ownerUid: message.senderId }));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `fleet_posts/${postId}/messages/${message.messageId}`);
     }
@@ -381,7 +398,7 @@ export const dbService = {
     }
 
     try {
-      await setDoc(doc(db, 'news_feed', post.postId), { ...post, ownerUid: post.userId });
+      await setDoc(doc(db, 'news_feed', post.postId), sanitizeForFirestore({ ...post, ownerUid: post.userId }));
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `news_feed/${post.postId}`);
     }

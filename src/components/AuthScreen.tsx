@@ -27,7 +27,7 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
   const [forgotSent, setForgotSent] = useState(false);
 
   // Sign up role selection (leads to further setup or sets default)
-  const [signUpRole, setSignUpRole] = useState<'individual_shipper' | 'owner_driver'>('individual_shipper');
+  const [signUpRole, setSignUpRole] = useState<'individual_shipper' | 'corporate_shipper' | 'owner_driver' | 'fleet_manager'>('individual_shipper');
   
   // Validation States
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -558,6 +558,19 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
 
                   <button
                     type="button"
+                    onClick={() => setSignUpRole('corporate_shipper')}
+                    className={`p-3 text-left border rounded-xl flex flex-col justify-between transition-all outline-none ${
+                      signUpRole === 'corporate_shipper'
+                        ? 'border-amber-500 bg-amber-500/10'
+                        : 'border-slate-800 hover:border-slate-700 bg-slate-950/25'
+                    }`}
+                  >
+                    <span className="text-xs font-bold font-sans text-slate-200">Corporate Shipper</span>
+                    <span className="text-[9px] text-slate-400 mt-1 leading-normal">Registered company account</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setSignUpRole('owner_driver')}
                     className={`p-3 text-left border rounded-xl flex flex-col justify-between transition-all outline-none ${
                       signUpRole === 'owner_driver'
@@ -567,6 +580,19 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
                   >
                     <span className="text-xs font-bold font-sans text-slate-200">Owner Driver / Fleet</span>
                     <span className="text-[9px] text-slate-400 mt-1 leading-normal">Requires DRTS certification</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSignUpRole('fleet_manager')}
+                    className={`p-3 text-left border rounded-xl flex flex-col justify-between transition-all outline-none ${
+                      signUpRole === 'fleet_manager'
+                        ? 'border-amber-500 bg-amber-500/10'
+                        : 'border-slate-800 hover:border-slate-700 bg-slate-950/25'
+                    }`}
+                  >
+                    <span className="text-xs font-bold font-sans text-slate-200">Fleet Manager</span>
+                    <span className="text-[9px] text-slate-400 mt-1 leading-normal">Manage carrier assets and teams</span>
                   </button>
                 </div>
               </div>
